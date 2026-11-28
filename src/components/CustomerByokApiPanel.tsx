@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
+  Download,
   KeyRound,
   Loader2,
   PlugZap,
   Trash2,
+  Upload,
   X,
   XCircle,
 } from "lucide-react";
@@ -15,7 +17,9 @@ import {
   clearCustomerByok,
   DEFAULT_BYOK_CONFIG,
   loadCustomerByok,
+  parseByokConfigJson,
   saveCustomerByok,
+  serializeByokConfig,
   type CustomerByokConfig,
 } from "@/lib/byok";
 import { testLlmConnection } from "@/lib/llm/provider";
@@ -56,6 +60,7 @@ export function CustomerByokApiPanel({
   const [cfg, setCfg] = useState<CustomerByokConfig>(DEFAULT_BYOK_CONFIG);
   const [testing, setTesting] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const loaded = loadCustomerByok();
@@ -85,6 +90,43 @@ export function CustomerByokApiPanel({
     setCfg(reset);
     onChange?.(reset);
     setNotice({ ok: true, text: "已清除本地 API Key。" });
+  };
+
+  const handleExport = () => {
+    const jsonText = serializeByokConfig(cfg);
+    const blob = new Blob([jsonText], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "nagapipe-api-config.json";
+    a.click();
+    URL.revokeObjectURL(url);
+    setNotice({
+      ok: true,
+      text: "已导出配置文件 nagapipe-api-config.json（内含当前填写的 API Key，请妥善保管勿公开分享）。",
+    });
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const raw = await file.text();
+      const imported = parseByokConfigJson(raw);
+      setCfg(imported);
+      saveCustomerByok(imported);
+      onChange?.(imported);
+      setNotice({
+        ok: true,
+        text: `已成功导入配置（${imported.modelName}）并保存到当前浏览器！`,
+      });
+    } catch (err) {
+      setNotice({
+        ok: false,
+        text: err instanceof Error ? err.message : "导入配置文件失败",
+      });
+    }
   };
 
   const handleTest = async () => {
@@ -182,24 +224,52 @@ export function CustomerByokApiPanel({
                 您的 API Key <strong>仅保存在您当前浏览器的本地存储中</strong>，绝不会提交到 GitHub，也不会暴露给其他访客。
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
-                {BYOK_PRESETS.map((p) => (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {BYOK_PRESETS.map((p) => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() =>
+                        setCfg((prev) => ({
+                          ...prev,
+                          provider: p.provider,
+                          baseUrl: p.baseUrl,
+                          modelName: p.modelName,
+                        }))
+                      }
+                      className="rounded border border-slate-300 bg-[#F6F8FA] px-2.5 py-1 text-[11px] font-semibold text-[#07376B] hover:border-[#07376B]"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={handleImportFile}
+                    className="hidden"
+                  />
                   <button
-                    key={p.label}
                     type="button"
-                    onClick={() =>
-                      setCfg((prev) => ({
-                        ...prev,
-                        provider: p.provider,
-                        baseUrl: p.baseUrl,
-                        modelName: p.modelName,
-                      }))
-                    }
-                    className="rounded border border-slate-300 bg-[#F6F8FA] px-2.5 py-1 text-[11px] font-semibold text-[#07376B] hover:border-[#07376B]"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-[#07376B] hover:text-[#07376B]"
                   >
-                    {p.label}
+                    <Upload className="h-3 w-3" />
+                    导入配置
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    onClick={handleExport}
+                    className="inline-flex items-center gap-1 rounded border border-[#07376B] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#07376B] hover:bg-slate-50"
+                  >
+                    <Download className="h-3 w-3" />
+                    导出配置
+                  </button>
+                </div>
               </div>
 
               {notice && (

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decryptSecret, encryptSecret, maskSecret } from "@/lib/crypto";
+import { parseByokConfigJson, serializeByokConfig } from "@/lib/byok";
 
 describe("crypto secret handling", () => {
   it("encrypts and decrypts API keys round-trip", () => {
@@ -21,5 +22,39 @@ describe("crypto secret handling", () => {
     expect(maskSecret("sk-1234567890abcdef")).toBe("sk-1****cdef");
     expect(maskSecret("short")).toBe("****rt");
     expect(maskSecret("")).toBe("");
+  });
+});
+
+describe("BYOK config export/import helpers", () => {
+  it("serializes and parses BYOK config round-trip", () => {
+    const json = serializeByokConfig({
+      enabled: true,
+      provider: "OPENAI_COMPATIBLE",
+      baseUrl: "https://api.deepseek.com/v1",
+      apiKey: "sk-deepseek-test123",
+      modelName: "deepseek-chat",
+      temperature: 0.2,
+    });
+    const parsed = parseByokConfigJson(json);
+    expect(parsed.provider).toBe("OPENAI_COMPATIBLE");
+    expect(parsed.baseUrl).toBe("https://api.deepseek.com/v1");
+    expect(parsed.apiKey).toBe("sk-deepseek-test123");
+    expect(parsed.modelName).toBe("deepseek-chat");
+    expect(parsed.enabled).toBe(true);
+  });
+
+  it("supports snake_case aliases when importing config JSON", () => {
+    const parsed = parseByokConfigJson(
+      JSON.stringify({
+        provider: "GEMINI",
+        base_url: "https://generativelanguage.googleapis.com",
+        api_key: "AIzaTestKey",
+        model: "gemini-2.5-flash",
+      }),
+    );
+    expect(parsed.provider).toBe("GEMINI");
+    expect(parsed.apiKey).toBe("AIzaTestKey");
+    expect(parsed.modelName).toBe("gemini-2.5-flash");
+    expect(parsed.enabled).toBe(true);
   });
 });
