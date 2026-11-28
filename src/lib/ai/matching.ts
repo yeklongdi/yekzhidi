@@ -102,15 +102,15 @@ export function extractSearchTerms(query: string, historyText = ""): string[] {
   return Array.from(terms).slice(0, 24);
 }
 
-export function scoreProducts<T extends MatchableProduct>(
+export function scoreProductsDetailed<T extends MatchableProduct>(
   candidates: T[],
   query: string,
   historyText = "",
   limit = 15,
-): T[] {
+): Array<{ product: T; score: number }> {
   const terms = extractSearchTerms(query, historyText);
   if (terms.length === 0) {
-    return candidates.slice(0, limit);
+    return candidates.slice(0, limit).map((product) => ({ product, score: 0 }));
   }
 
   const queryLower = query.toLowerCase();
@@ -143,12 +143,68 @@ export function scoreProducts<T extends MatchableProduct>(
   });
 
   scored.sort((a, b) => b.score - a.score);
-  const matched = scored
-    .filter((s) => s.score > 0)
-    .slice(0, limit)
-    .map((s) => s.product);
-  if (matched.length > 0) return matched;
+  return scored.filter((s) => s.score > 0).slice(0, limit);
+}
+
+export function scoreProducts<T extends MatchableProduct>(
+  candidates: T[],
+  query: string,
+  historyText = "",
+  limit = 15,
+): T[] {
+  const hits = scoreProductsDetailed(candidates, query, historyText, limit);
+  if (hits.length > 0) return hits.map((h) => h.product);
   return candidates.slice(0, Math.min(8, limit));
+}
+
+/**
+ * Line-by-line BOQ/spreadsheet matcher: ensures an uploaded Excel/Word/TXT
+ * with many different SKU rows returns matched candidates for each row.
+ */
+export function matchProductsForDocument<T extends MatchableProduct>(
+  candidates: T[],
+  query: string,
+  attachmentTexts: string[],
+  historyText = "",
+  limit = 30,
+): T[] {
+  if (attachmentTexts.length === 0) {
+    return scoreProducts(candidates, query, historyText, limit);
+  }
+
+  const lines = attachmentTexts
+    .join("\n")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length >= 2 && !/^\[工作表:/.test(l))
+    .slice(0, 80);
+
+  const picked = new Map<string, T>();
+
+  for (const line of lines) {
+    if (picked.size >= limit) break;
+    const hits = scoreProductsDetailed(candidates, line, "", 2);
+    for (const hit of hits) {
+      if (hit.score >= 16 && !picked.has(hit.product.id)) {
+        picked.set(hit.product.id, hit.product);
+        if (picked.size >= limit) break;
+      }
+    }
+  }
+
+  if (picked.size < limit) {
+    const combinedQuery = `${query} ${lines.slice(0, 15).join(" ")}`.trim();
+    const generalHits = scoreProductsDetailed(candidates, combinedQuery, historyText, limit);
+    for (const hit of generalHits) {
+      if (!picked.has(hit.product.id)) {
+        picked.set(hit.product.id, hit.product);
+        if (picked.size >= limit) break;
+      }
+    }
+  }
+
+  if (picked.size > 0) return Array.from(picked.values());
+  return candidates.slice(0, Math.min(10, limit));
 }
 
 export function scoreRules<T extends MatchableRule>(

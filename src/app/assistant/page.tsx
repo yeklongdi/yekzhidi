@@ -4,17 +4,24 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Bot,
+  CheckCheck,
+  FileSpreadsheet,
+  FileText,
   Flag,
+  Image as ImageIcon,
   Lock,
   MessageSquarePlus,
+  Paperclip,
   Send,
   Sparkles,
   Tag,
   Trash2,
   User,
+  X,
 } from "lucide-react";
 import { apiFetch } from "@/lib/client-api";
 import { type CustomerByokConfig } from "@/lib/byok";
+import { parseChatFiles, type ChatAttachment } from "@/lib/files/chat-file-parser";
 import { CustomerByokApiPanel } from "@/components/CustomerByokApiPanel";
 import { useAppShell, type ProductItem } from "@/components/AppShellContext";
 import { ProductCard } from "@/components/ProductCard";
@@ -42,12 +49,15 @@ const QUICK_PROMPTS = [
 ];
 
 export default function AssistantPage() {
-  const { user, authLoading } = useAppShell();
+  const { user, authLoading, cart, addToCart, setCartOpen } = useAppShell();
 
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [input, setInput] = useState("");
+  const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+  const [parsingFiles, setParsingFiles] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -57,6 +67,7 @@ export default function AssistantPage() {
   const [byokConfig, setByokConfig] = useState<CustomerByokConfig | null>(null);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadSessions = useCallback(async () => {
     const res = await apiFetch("/api/chat/sessions", { cache: "no-store" });
@@ -98,17 +109,49 @@ export default function AssistantPage() {
     await loadSessions();
   };
 
+  const handleFilesSelected = async (fileList: FileList | File[] | null) => {
+    if (!fileList || fileList.length === 0) return;
+    setErrorMsg(null);
+    setParsingFiles(true);
+    try {
+      const filesArr = Array.from(fileList);
+      if (attachments.length + filesArr.length > 5) {
+        setErrorMsg("单条消息最多附加 5 个文件");
+        return;
+      }
+      const parsed = await parseChatFiles(filesArr);
+      setAttachments((prev) => [...prev, ...parsed]);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "解析文件失败");
+    } finally {
+      setParsingFiles(false);
+    }
+  };
+
   const sendMessage = async (text: string) => {
     const trimmed = text.trim();
-    if (!trimmed || sending) return;
+    const currentAttachments = attachments;
+    if ((!trimmed && currentAttachments.length === 0) || sending) return;
+
+    const effectiveText =
+      trimmed || "请帮我解析上传的文件，集中整理并匹配所有商品型号，方便我加入询价单。";
+    const attachmentLines = currentAttachments.map(
+      (a) => `📎 ${a.name}${a.summary ? ` (${a.summary})` : ""}`,
+    );
+    const optimisticContent =
+      attachmentLines.length > 0
+        ? `${effectiveText}\n\n${attachmentLines.join("\n")}`
+        : effectiveText;
+
     setErrorMsg(null);
     setSending(true);
     setInput("");
+    setAttachments([]);
 
     const optimisticUser: ChatMessageItem = {
       id: `tmp-${Date.now()}`,
       role: "USER",
-      content: trimmed,
+      content: optimisticContent,
       feedbackStatus: "NONE",
     };
     setMessages((prev) => [...prev, optimisticUser]);
@@ -130,7 +173,18 @@ export default function AssistantPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sessionId: activeSessionId || undefined,
-          message: trimmed,
+          message: effectiveText,
+          attachments:
+            currentAttachments.length > 0
+              ? currentAttachments.map((a) => ({
+                  name: a.name,
+                  kind: a.kind,
+                  mimeType: a.mimeType,
+                  extractedText: a.extractedText,
+                  summary: a.summary,
+                  imageDataUrl: a.imageDataUrl,
+                }))
+              : undefined,
           customLlm,
         }),
       });
@@ -138,6 +192,7 @@ export default function AssistantPage() {
       if (!res.ok) {
         setErrorMsg(data.error || "发送失败");
         setMessages((prev) => prev.filter((m) => m.id !== optimisticUser.id));
+        setAttachments(currentAttachments);
       } else {
         setActiveSessionId(data.sessionId);
         const assistantMsg: ChatMessageItem = {
@@ -149,6 +204,7 @@ export default function AssistantPage() {
       }
     } catch {
       setErrorMsg("网络错误，请稍后重试");
+      setAttachments(currentAttachments);
     } finally {
       setSending(false);
     }
@@ -386,13 +442,50 @@ export default function AssistantPage() {
 
                     {msg.role === "ASSISTANT" &&
                       msg.matchedProducts &&
-                      msg.matchedProducts.length > 0 && (
-                        <div className="grid gap-2.5 sm:grid-cols-2">
-                          {msg.matchedProducts.map((prod) => (
-                            <ProductCard key={prod.id} product={prod} compact />
-                          ))}
-                        </div>
-                      )}
+                      msg.matchedProducts.length > 0 && (() => {
+                        const matched = msg.matchedProducts!;
+                        const cartSkus = new Set(cart.map((c) => c.sku));
+                        const unadded = matched.filter((p) => !cartSkus.has(p.sku));
+                        return (
+                          <div className="space-y-2.5">
+                            {matched.length >= 2 && (
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+                                <span className="text-xs font-semibold text-slate-600">
+                                  共为您集中匹配到 <strong className="text-[#07376B]">{matched.length}</strong> 个型号
+                                </span>
+                                {unadded.length > 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      for (const p of unadded) {
+                                        addToCart(p, 1);
+                                      }
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded bg-[#E3262E] px-3 py-1 text-[11px] font-bold text-white hover:bg-[#c81f26]"
+                                  >
+                                    <CheckCheck className="h-3.5 w-3.5" />
+                                    一键全部加入询价单（+{unadded.length} 款）
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setCartOpen(true)}
+                                    className="inline-flex items-center gap-1 rounded bg-[#4DC247] px-3 py-1 text-[11px] font-bold text-white hover:opacity-90"
+                                  >
+                                    <CheckCheck className="h-3.5 w-3.5" />
+                                    已全部在询价单中 · 查看清单
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                            <div className="grid gap-2.5 sm:grid-cols-2">
+                              {matched.map((prod) => (
+                                <ProductCard key={prod.id} product={prod} compact />
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })()}
 
                     {msg.role === "ASSISTANT" && (
                       <div className="space-y-2">
@@ -481,28 +574,98 @@ export default function AssistantPage() {
             </div>
           )}
 
-          <form
-            onSubmit={(e) => {
+          <div
+            onDragOver={(e) => {
               e.preventDefault();
-              sendMessage(input);
+              setIsDragging(true);
             }}
-            className="flex gap-2 border-t border-slate-200 bg-white p-3"
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDragging(false);
+              handleFilesSelected(e.dataTransfer.files);
+            }}
+            className={`border-t border-slate-200 bg-white p-3 transition ${
+              isDragging ? "ring-2 ring-[#07376B] ring-inset bg-blue-50/40" : ""
+            }`}
           >
-            <input
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="输入你想查的商品、型号、尺寸或配套问题..."
-              className="flex-1 rounded-md border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#07376B] focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={sending || !input.trim()}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#07376B] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#05284e] disabled:opacity-50"
+            {attachments.length > 0 && (
+              <div className="mb-2.5 flex flex-wrap gap-2">
+                {attachments.map((att) => (
+                  <div
+                    key={att.id}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-[#F6F8FA] px-2.5 py-1 text-xs text-slate-700"
+                  >
+                    {att.kind === "EXCEL" ? (
+                      <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+                    ) : att.kind === "IMAGE" ? (
+                      <ImageIcon className="h-3.5 w-3.5 text-blue-600" />
+                    ) : (
+                      <FileText className="h-3.5 w-3.5 text-[#07376B]" />
+                    )}
+                    <span className="max-w-[150px] truncate font-semibold">{att.name}</span>
+                    <span className="text-[10px] text-slate-400">{att.summary}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAttachments((prev) => prev.filter((x) => x.id !== att.id))
+                      }
+                      className="ml-0.5 rounded text-slate-400 hover:text-[#E3262E]"
+                      title="移除文件"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                sendMessage(input);
+              }}
+              className="flex items-center gap-2"
             >
-              <Send className="h-4 w-4" />
-              发送
-            </button>
-          </form>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept=".xlsx,.xls,.csv,.docx,.txt,.md,.json,.pdf,.png,.jpg,.jpeg,.webp,image/*"
+                onChange={(e) => {
+                  handleFilesSelected(e.target.files);
+                  e.target.value = "";
+                }}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={parsingFiles || sending}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-300 bg-[#F6F8FA] px-3 py-2.5 text-xs font-semibold text-[#07376B] hover:border-[#07376B] hover:bg-slate-100 disabled:opacity-50"
+                title="上传 Excel / Word(.docx) / TXT / PDF / 图片清单"
+              >
+                <Paperclip className="h-4 w-4" />
+                <span className="hidden sm:inline">
+                  {parsingFiles ? "解析中..." : "传文件"}
+                </span>
+              </button>
+              <input
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="输入问题，或点击左侧「传文件」/ 拖拽 Excel、Word(.docx)、TXT、图片进来..."
+                className="flex-1 rounded-md border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#07376B] focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={sending || parsingFiles || (!input.trim() && attachments.length === 0)}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-[#07376B] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#05284e] disabled:opacity-50"
+              >
+                <Send className="h-4 w-4" />
+                发送
+              </button>
+            </form>
+          </div>
         </section>
       </div>
     </div>

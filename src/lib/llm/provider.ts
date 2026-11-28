@@ -11,6 +11,7 @@ export interface LlmConfigInput {
 export interface ChatTurn {
   role: "system" | "user" | "assistant";
   content: string;
+  imageDataUrls?: string[];
 }
 
 export interface LlmCallResult {
@@ -19,17 +20,23 @@ export interface LlmCallResult {
 }
 
 function normalizeBaseUrl(url: string, fallback: string): string {
-  const trimmed = (url || fallback).trim().replace(/\/+$/, "");
-  return trimmed;
+  return (url || fallback).trim().replace(/\/+$/, "");
+}
+
+function splitDataUrl(dataUrl: string): { mimeType: string; data: string } | null {
+  const m = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+  if (!m) return null;
+  return { mimeType: m[1], data: m[2] };
 }
 
 /**
  * Calls either an OpenAI-compatible /chat/completions endpoint or Google Gemini REST API.
+ * Supports optional multimodal imageDataUrls on user turns.
  */
 export async function callLlm(
   config: LlmConfigInput,
   messages: ChatTurn[],
-  timeoutMs = 45000,
+  timeoutMs = 55000,
 ): Promise<LlmCallResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -51,10 +58,20 @@ export async function callLlm(
         .map((m) => ({ text: m.content }));
       const contents = messages
         .filter((m) => m.role !== "system")
-        .map((m) => ({
-          role: m.role === "assistant" ? "model" : "user",
-          parts: [{ text: m.content }],
-        }));
+        .map((m) => {
+          const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> =
+            [{ text: m.content }];
+          for (const url of m.imageDataUrls || []) {
+            const parsed = splitDataUrl(url);
+            if (parsed) {
+              parts.push({ inlineData: parsed });
+            }
+          }
+          return {
+            role: m.role === "assistant" ? "model" : "user",
+            parts,
+          };
+        });
 
       const body: Record<string, unknown> = {
         contents,
@@ -96,6 +113,22 @@ export async function callLlm(
       ? base
       : `${base}/chat/completions`;
 
+    const formattedMessages = messages.map((m) => {
+      if (m.role === "user" && m.imageDataUrls && m.imageDataUrls.length > 0) {
+        return {
+          role: m.role,
+          content: [
+            { type: "text", text: m.content },
+            ...m.imageDataUrls.map((url) => ({
+              type: "image_url",
+              image_url: { url },
+            })),
+          ],
+        };
+      }
+      return { role: m.role, content: m.content };
+    });
+
     const res = await fetch(endpoint, {
       method: "POST",
       headers: {
@@ -105,7 +138,7 @@ export async function callLlm(
       body: JSON.stringify({
         model: config.modelName,
         temperature: config.temperature,
-        messages,
+        messages: formattedMessages,
       }),
       signal: controller.signal,
     });

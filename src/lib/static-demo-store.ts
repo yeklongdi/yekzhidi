@@ -5,6 +5,7 @@ import { maskSecret } from "@/lib/crypto-browser";
 import { callLlm, testLlmConnection, type ChatTurn, type LlmConfigInput } from "@/lib/llm/provider";
 import {
   DEFAULT_SYSTEM_PERSONA,
+  matchProductsForDocument,
   parseProductIdsFromReply,
   scoreProducts,
   scoreRules,
@@ -493,8 +494,22 @@ export async function handleStaticDemoRequest(
   if (path === "/api/chat/message" && method === "POST") {
     if (!activeUser) return jsonResp({ error: "请先登录后再问 AI" }, 401);
     const body = await parseJsonBody();
-    const userText = String(body.message || "").trim();
-    if (!userText) return jsonResp({ error: "请输入问题" }, 400);
+    const rawAttachments = Array.isArray(body.attachments)
+      ? (body.attachments as Array<{
+          name: string;
+          kind: string;
+          extractedText: string;
+          summary?: string;
+          imageDataUrl?: string;
+        }>)
+      : [];
+    const hasAttachments = rawAttachments.length > 0;
+    const userText =
+      String(body.message || "").trim() ||
+      (hasAttachments
+        ? "请帮我解析上传的文件，集中整理并匹配所有商品型号，方便我加入询价单。"
+        : "");
+    if (!userText && !hasAttachments) return jsonResp({ error: "请输入问题或上传文件" }, 400);
 
     const now = new Date().toISOString();
     let sid = body.sessionId as string | undefined;
@@ -504,7 +519,7 @@ export async function handleStaticDemoRequest(
       sess = {
         id: sid,
         userId: activeUser.id,
-        title: userText.slice(0, 36),
+        title: (hasAttachments ? `[文件] ${rawAttachments[0].name}` : userText).slice(0, 36),
         createdAt: now,
         updatedAt: now,
       };
@@ -520,20 +535,37 @@ export async function handleStaticDemoRequest(
       .map((m) => m.content)
       .join(" ");
 
+    const attachmentDisplayLines = rawAttachments.map(
+      (a) => `📎 ${a.name}${a.summary ? ` (${a.summary})` : ""}`,
+    );
+    const storedUserContent =
+      attachmentDisplayLines.length > 0
+        ? `${userText}\n\n${attachmentDisplayLines.join("\n")}`
+        : userText;
+
     state.messages.push({
       id: `msg-u-${Date.now()}`,
       sessionId: sess.id,
       role: "USER",
-      content: userText,
+      content: storedUserContent,
       matchedProductIds: "[]",
       usedRuleIds: "[]",
       feedbackStatus: "NONE",
       createdAt: now,
     });
 
+    const attachmentTexts = rawAttachments
+      .map((a) => a.extractedText)
+      .filter((t) => t && t.trim().length > 0);
     const catalog = (await getCatalog(state)).filter((p) => p.isActive);
-    const matchedRaw = scoreProducts(catalog, userText, historyText, 15);
-    const activeRules = scoreRules(state.rules.filter((r) => r.isActive), userText, 12);
+    const matchedRaw = hasAttachments
+      ? matchProductsForDocument(catalog, userText, attachmentTexts, historyText, 30)
+      : scoreProducts(catalog, userText, historyText, 15);
+    const activeRules = scoreRules(
+      state.rules.filter((r) => r.isActive),
+      `${userText} ${attachmentTexts.join(" ").slice(0, 600)}`,
+      12,
+    );
     const allowPrice = canViewPrice(state.siteSetting.priceVisibility, activeUser);
     const sanitizedCandidates = matchedRaw.map((p) => sanitizeProductForViewer(p, allowPrice));
 
@@ -589,6 +621,17 @@ export async function handleStaticDemoRequest(
           )
           .join("\n\n");
 
+        const boqInstruction = hasAttachments
+          ? [
+              "",
+              "【附件清单提取要求】",
+              "客户上传了文件/清单，请系统性地逐行梳理客户文件中的所有商品型号/规格，重点输出：",
+              "1.「已匹配型号汇总」（原文件型号/需求 -> 对应的真实 SKU、品名、规格、包装及建议数量）；",
+              "2.「未匹配或需人工核对项」（如有未在目录查到的型号请明确列出）；",
+              "3. 最后一行 [[PRODUCT_IDS: ...]] 请尽量把本次匹配到的全部相关商品 ID 列出（最多 24 个），方便客户一键全部加入询价单。",
+            ].join("\n")
+          : "";
+
         const systemPrompt = [
           state.llmSetting.systemPersona?.trim() || DEFAULT_SYSTEM_PERSONA,
           "",
@@ -600,9 +643,24 @@ export async function handleStaticDemoRequest(
           "",
           "【检索到的真实商品目录】",
           productsBlock,
+          boqInstruction,
           "",
-          "请在回复最后一行附上：[[PRODUCT_IDS: id1, id2]]（仅写以上匹配到的商品 ID，最多 6 个）。",
+          `请在回复最后一行附上：[[PRODUCT_IDS: id1, id2]]（仅写以上匹配到的商品 ID，最多 ${hasAttachments ? 24 : 6} 个）。`,
         ].join("\n");
+
+        const attachmentPromptBlock = hasAttachments
+          ? "\n\n【客户本次上传的附件内容】\n" +
+            rawAttachments
+              .map(
+                (a, idx) =>
+                  `--- 附件 ${idx + 1}: ${a.name} (${a.summary || a.kind}) ---\n${a.extractedText}`,
+              )
+              .join("\n\n")
+          : "";
+
+        const imageDataUrls = rawAttachments
+          .map((a) => a.imageDataUrl)
+          .filter((u): u is string => Boolean(u));
 
         const turns: ChatTurn[] = [
           { role: "system", content: systemPrompt },
@@ -610,7 +668,11 @@ export async function handleStaticDemoRequest(
             role: (m.role === "ASSISTANT" ? "assistant" : "user") as "assistant" | "user",
             content: m.content,
           })),
-          { role: "user", content: userText },
+          {
+            role: "user",
+            content: `${userText}${attachmentPromptBlock}`,
+            imageDataUrls: imageDataUrls.length > 0 ? imageDataUrls : undefined,
+          },
         ];
 
         const llmRes = await callLlm(cfg, turns);
@@ -618,7 +680,8 @@ export async function handleStaticDemoRequest(
         assistantText = parsed.cleanText;
         const validSet = new Set(sanitizedCandidates.map((p) => p.id));
         finalIds = parsed.productIds.filter((id) => validSet.has(id));
-        if (finalIds.length === 0) finalIds = sanitizedCandidates.slice(0, 4).map((p) => p.id);
+        if (finalIds.length === 0)
+          finalIds = sanitizedCandidates.slice(0, hasAttachments ? 20 : 4).map((p) => p.id);
         llmUsed = true;
       } catch (err) {
         llmError = err instanceof Error ? err.message : "浏览器直连大模型失败";
@@ -626,11 +689,13 @@ export async function handleStaticDemoRequest(
     }
 
     if (!llmUsed) {
-      const top = sanitizedCandidates.slice(0, 5);
+      const top = sanitizedCandidates.slice(0, hasAttachments ? 20 : 5);
       finalIds = top.map((p) => p.id);
       const prefix = llmError
         ? `当前浏览器直连 API 调用失败（${llmError}），可能是该接口未开启浏览器跨域 CORS。已为您展示本地真实商品库检索结果：`
-        : "当前尚未配置可用的 API Key（可点击右上角「填入 API（测试入口）」输入您自己的 Key 测试真实 AI 对话）。以下先展示真实商品库检索到的候选型号：";
+        : hasAttachments
+          ? `已从您上传的文件中检索并集中匹配到以下 ${top.length} 个真实商品型号（配置大模型 API 后可自动汇总对照表；您也可直接点击下方「一键全部加入询价单」）：`
+          : "当前尚未配置可用的 API Key（可点击右上角「填入 API（测试入口）」输入您自己的 Key 测试真实 AI 对话）。以下先展示真实商品库检索到的候选型号：";
       const lines = top.map(
         (p, idx) =>
           `${idx + 1}. **${p.name}**（SKU: \`${p.sku}\` | 品牌: ${p.brand} | 规格: ${p.sizeSpec || "-"} | 包装: ${p.packing || "-"}）`,
