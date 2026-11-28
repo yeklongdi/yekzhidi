@@ -26,7 +26,7 @@ const sanitized = raw.map((item, idx) => ({
   finish: item.finish || "",
   roughInSpec: item.roughInSpec || "",
   requiredAccessories: item.requiredAccessories || "",
-  packing: item.packing || "",
+  packing: (item.packing || "").replace(/alt\s*RM\s*[0-9.,]+/gi, "").trim(),
   unitPriceRm: null,
   priceUnit: item.priceUnit || "unit",
   stockStatus: item.stockStatus || "IN_STOCK",
