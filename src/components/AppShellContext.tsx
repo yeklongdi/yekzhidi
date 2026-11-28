@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/client-api";
 
 export interface AuthUser {
@@ -66,6 +66,8 @@ interface AppShellContextValue {
   cart: CartItem[];
   cartOpen: boolean;
   setCartOpen: (open: boolean) => void;
+  cartToast: string | null;
+  dismissCartToast: () => void;
   addToCart: (p: ProductItem, qty?: number) => void;
   updateCartQty: (sku: string, qty: number) => void;
   removeFromCart: (sku: string) => void;
@@ -82,6 +84,8 @@ export function AppShellProvider({ children }: { children: React.ReactNode }) {
   const [authLoading, setAuthLoading] = useState(true);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
+  const [cartToast, setCartToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const refreshAuth = useCallback(async () => {
     try {
@@ -125,6 +129,14 @@ export function AppShellProvider({ children }: { children: React.ReactNode }) {
     await refreshAuth();
   }, [refreshAuth]);
 
+  const dismissCartToast = useCallback(() => {
+    setCartToast(null);
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+  }, []);
+
   const addToCart = useCallback((p: ProductItem, qty = 1) => {
     setCart((prev) => {
       const idx = prev.findIndex((i) => i.sku === p.sku);
@@ -146,6 +158,9 @@ export function AppShellProvider({ children }: { children: React.ReactNode }) {
         },
       ];
     });
+    setCartToast(`已加入询价清单：${p.sku}`);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setCartToast(null), 2600);
   }, []);
 
   const updateCartQty = useCallback((sku: string, qty: number) => {
@@ -175,6 +190,8 @@ export function AppShellProvider({ children }: { children: React.ReactNode }) {
         cart,
         cartOpen,
         setCartOpen,
+        cartToast,
+        dismissCartToast,
         addToCart,
         updateCartQty,
         removeFromCart,

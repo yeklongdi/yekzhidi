@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, ExternalLink, Minus, Plus, Send, Trash2, X } from "lucide-react";
+import { CheckCircle2, ClipboardList, ExternalLink, Minus, Plus, Send, Trash2, X } from "lucide-react";
 import { apiFetch } from "@/lib/client-api";
 import { useAppShell } from "./AppShellContext";
 
@@ -12,6 +12,8 @@ export function QuoteCartDrawer() {
     cart,
     cartOpen,
     setCartOpen,
+    cartToast,
+    dismissCartToast,
     updateCartQty,
     removeFromCart,
     clearCart,
@@ -33,7 +35,47 @@ export function QuoteCartDrawer() {
     }
   }, [user]);
 
-  if (!cartOpen) return null;
+  useEffect(() => {
+    if (!cartOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setCartOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [cartOpen, setCartOpen]);
+
+  if (!cartOpen) {
+    if (!cartToast) return null;
+    return (
+      <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 px-4">
+        <div className="flex items-center gap-3 rounded-lg border border-emerald-200 bg-[#07376B] px-4 py-2.5 text-xs text-white shadow-lg">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#4DC247]" />
+          <span className="max-w-[220px] truncate font-medium">{cartToast}</span>
+          <button
+            type="button"
+            onClick={() => {
+              dismissCartToast();
+              setCartOpen(true);
+            }}
+            className="inline-flex shrink-0 items-center gap-1 rounded bg-[#4DC247] px-2.5 py-1 text-[11px] font-bold text-white hover:opacity-90"
+          >
+            <ClipboardList className="h-3 w-3" />
+            打开清单 ({cart.reduce((s, i) => s + i.quantity, 0)})
+          </button>
+          <button
+            type="button"
+            onClick={dismissCartToast}
+            className="rounded p-0.5 text-slate-300 hover:text-white"
+            aria-label="关闭提示"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const waNumber = (siteConfig?.whatsappNumber || "60120000000").replace(/[^0-9]/g, "");
   const whatsappText = [
@@ -87,8 +129,15 @@ export function QuoteCartDrawer() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[1px]">
-      <div className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
+    <div className="pointer-events-none fixed inset-0 z-50 flex justify-end">
+      <div
+        onClick={() => {
+          setCartOpen(false);
+          setSubmittedCode(null);
+        }}
+        className="pointer-events-auto fixed inset-0 bg-black/35 md:hidden"
+      />
+      <div className="pointer-events-auto relative flex h-full w-full max-w-md flex-col border-l border-slate-300 bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-200 bg-[#07376B] px-5 py-4 text-white">
           <div>
             <h2 className="text-base font-bold">询价清单（Quote Cart）</h2>

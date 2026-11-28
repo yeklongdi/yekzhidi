@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Package, Plus } from "lucide-react";
+import { Check, Minus, Package, Plus } from "lucide-react";
 import { withBasePath } from "@/lib/base-path";
 import { useAppShell, type ProductItem } from "./AppShellContext";
 
@@ -12,7 +12,8 @@ export function ProductCard({
   product: ProductItem;
   compact?: boolean;
 }) {
-  const { addToCart, setCartOpen } = useAppShell();
+  const { cart, addToCart, updateCartQty } = useAppShell();
+  const inCart = cart.find((item) => item.sku === product.sku);
 
   return (
     <div
@@ -105,17 +106,42 @@ export function ProductCard({
             <span className="text-xs font-semibold text-slate-500">询价获取工程价</span>
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            addToCart(product, 1);
-            setCartOpen(true);
-          }}
-          className="inline-flex items-center gap-1 rounded bg-[#07376B] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#05284e]"
-        >
-          <Plus className="h-3 w-3" />
-          加入询价
-        </button>
+        {inCart ? (
+          <div className="flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5">
+            <span className="inline-flex items-center gap-0.5 pr-1 text-[10px] font-bold text-emerald-700">
+              <Check className="h-3 w-3" />
+              已加入
+            </span>
+            <button
+              type="button"
+              onClick={() => updateCartQty(product.sku, inCart.quantity - 1)}
+              className="rounded bg-white p-0.5 text-slate-700 hover:bg-slate-100"
+              title="减少数量"
+            >
+              <Minus className="h-3 w-3" />
+            </button>
+            <span className="min-w-[18px] text-center text-xs font-bold text-[#07376B]">
+              {inCart.quantity}
+            </span>
+            <button
+              type="button"
+              onClick={() => updateCartQty(product.sku, inCart.quantity + 1)}
+              className="rounded bg-white p-0.5 text-slate-700 hover:bg-slate-100"
+              title="增加数量"
+            >
+              <Plus className="h-3 w-3" />
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => addToCart(product, 1)}
+            className="inline-flex items-center gap-1 rounded bg-[#07376B] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#05284e]"
+          >
+            <Plus className="h-3 w-3" />
+            加入询价
+          </button>
+        )}
       </div>
     </div>
   );
