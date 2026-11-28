@@ -5,7 +5,9 @@ import { maskSecret } from "@/lib/crypto-browser";
 import { callLlm, testLlmConnection, type ChatTurn, type LlmConfigInput } from "@/lib/llm/provider";
 import {
   DEFAULT_SYSTEM_PERSONA,
+  detectMissingInfoFallback,
   matchProductsForDocument,
+  parseHumanEscalationFromReply,
   parseProductIdsFromReply,
   scoreProducts,
   scoreRules,
@@ -61,6 +63,8 @@ interface DemoMessage {
   content: string;
   matchedProductIds: string;
   usedRuleIds: string;
+  needsHumanSupport?: boolean;
+  humanTopic?: string | null;
   feedbackStatus: "NONE" | "PENDING" | "APPROVED" | "REJECTED";
   feedbackNote?: string | null;
   feedbackAt?: string | null;
@@ -78,6 +82,8 @@ interface DemoSession {
 interface DemoInquiry {
   id: string;
   inquiryCode: string;
+  type: "QUOTE" | "QUESTION";
+  questionTopic: string;
   userId: string | null;
   companyName: string;
   contactName: string;
@@ -575,6 +581,8 @@ export async function handleStaticDemoRequest(
 
     let assistantText = "";
     let finalIds: string[] = [];
+    let needsHumanSupport = false;
+    let humanTopic = "";
     let llmUsed = false;
     let llmError: string | null = null;
 
@@ -645,7 +653,9 @@ export async function handleStaticDemoRequest(
           productsBlock,
           boqInstruction,
           "",
-          `请在回复最后一行附上：[[PRODUCT_IDS: id1, id2]]（仅写以上匹配到的商品 ID，最多 ${hasAttachments ? 24 : 6} 个）。`,
+          "【输出格式要求】",
+          `1. 请在回复末尾附上：[[PRODUCT_IDS: id1, id2]]（仅写以上匹配到的商品 ID，最多 ${hasAttachments ? 24 : 6} 个）。`,
+          "2. 当客户询问的内容、型号、价格、证书或规格在上方【真实商品目录】中查不到或不完整时，请在回复末尾再附上一行：[[ASK_HUMAN: 简短概括需要人工客服确认的问题或缺失型号]]，系统会自动为客户弹出「+ 询问人工客服」入口。",
         ].join("\n");
 
         const attachmentPromptBlock = hasAttachments
@@ -676,12 +686,18 @@ export async function handleStaticDemoRequest(
         ];
 
         const llmRes = await callLlm(cfg, turns);
-        const parsed = parseProductIdsFromReply(llmRes.content);
-        assistantText = parsed.cleanText;
+        const parsedIds = parseProductIdsFromReply(llmRes.content);
+        const parsedHuman = parseHumanEscalationFromReply(parsedIds.cleanText);
+        assistantText = parsedHuman.cleanText;
         const validSet = new Set(sanitizedCandidates.map((p) => p.id));
-        finalIds = parsed.productIds.filter((id) => validSet.has(id));
-        if (finalIds.length === 0)
+        finalIds = parsedIds.productIds.filter((id) => validSet.has(id));
+        if (finalIds.length === 0 && !parsedHuman.needsHumanSupport)
           finalIds = sanitizedCandidates.slice(0, hasAttachments ? 20 : 4).map((p) => p.id);
+        needsHumanSupport =
+          parsedHuman.needsHumanSupport ||
+          detectMissingInfoFallback(assistantText, finalIds.length);
+        humanTopic =
+          parsedHuman.humanTopic || (needsHumanSupport ? userText.slice(0, 120) : "");
         llmUsed = true;
       } catch (err) {
         llmError = err instanceof Error ? err.message : "浏览器直连大模型失败";
@@ -701,6 +717,8 @@ export async function handleStaticDemoRequest(
           `${idx + 1}. **${p.name}**（SKU: \`${p.sku}\` | 品牌: ${p.brand} | 规格: ${p.sizeSpec || "-"} | 包装: ${p.packing || "-"}）`,
       );
       assistantText = `${prefix}\n\n${lines.join("\n")}`;
+      needsHumanSupport = detectMissingInfoFallback(assistantText, finalIds.length);
+      if (needsHumanSupport) humanTopic = userText.slice(0, 120);
     }
 
     const assistantMsg: DemoMessage = {
@@ -710,6 +728,8 @@ export async function handleStaticDemoRequest(
       content: assistantText,
       matchedProductIds: JSON.stringify(finalIds),
       usedRuleIds: JSON.stringify(activeRules.map((r) => r.id)),
+      needsHumanSupport,
+      humanTopic: humanTopic || null,
       feedbackStatus: "NONE",
       createdAt: new Date().toISOString(),
     };
@@ -740,13 +760,18 @@ export async function handleStaticDemoRequest(
 
   if (path === "/api/inquiries" && method === "POST") {
     const body = await parseJsonBody();
-    const code = `INQ-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${Math.random()
+    const inqType: "QUOTE" | "QUESTION" =
+      body.type === "QUESTION" ? "QUESTION" : "QUOTE";
+    const prefix = inqType === "QUESTION" ? "ASK" : "INQ";
+    const code = `${prefix}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${Math.random()
       .toString(36)
       .slice(2, 6)
       .toUpperCase()}`;
     const inq: DemoInquiry = {
       id: `inq-${Date.now()}`,
       inquiryCode: code,
+      type: inqType,
+      questionTopic: String(body.questionTopic || "").trim(),
       userId: activeUser?.id || null,
       companyName: String(body.companyName || ""),
       contactName: String(body.contactName || ""),

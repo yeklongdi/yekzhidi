@@ -8,10 +8,12 @@ import {
   FileSpreadsheet,
   FileText,
   Flag,
+  Headset,
   Image as ImageIcon,
   Lock,
   MessageSquarePlus,
   Paperclip,
+  Plus,
   Send,
   Sparkles,
   Tag,
@@ -38,6 +40,8 @@ interface ChatMessageItem {
   content: string;
   feedbackStatus: string;
   feedbackNote?: string | null;
+  needsHumanSupport?: boolean;
+  humanTopic?: string | null;
   matchedProducts?: ProductItem[];
 }
 
@@ -49,7 +53,8 @@ const QUICK_PROMPTS = [
 ];
 
 export default function AssistantPage() {
-  const { user, authLoading, cart, addToCart, setCartOpen } = useAppShell();
+  const { user, authLoading, cart, addToCart, setCartOpen, openHumanQuestionDrawer } =
+    useAppShell();
 
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
@@ -489,7 +494,42 @@ export default function AssistantPage() {
 
                     {msg.role === "ASSISTANT" && (
                       <div className="space-y-2">
-                        <div className="flex items-center gap-2 text-[11px]">
+                        {msg.needsHumanSupport && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/90 px-3 py-2.5 text-xs">
+                            <div className="flex items-center gap-2 text-amber-900">
+                              <Headset className="h-4 w-4 shrink-0 text-[#E3262E]" />
+                              <span>
+                                遇到商品库暂无或需进一步核实的信息？点击右侧{" "}
+                                <strong>+</strong> 直接向人工客服提问
+                                {msg.humanTopic ? `（${msg.humanTopic}）` : ""}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const msgIdx = messages.findIndex((m) => m.id === msg.id);
+                                const prevUserMsg =
+                                  msgIdx > 0
+                                    ? [...messages.slice(0, msgIdx)]
+                                        .reverse()
+                                        .find((m) => m.role === "USER")?.content || ""
+                                    : "";
+                                openHumanQuestionDrawer({
+                                  topic: msg.humanTopic || "数据库暂无 / 需人工核实",
+                                  detail: prevUserMsg
+                                    ? `我的原始提问：\n${prevUserMsg}\n\n待人工确认：\n${msg.humanTopic || msg.content.slice(0, 200)}`
+                                    : msg.content.slice(0, 240),
+                                });
+                              }}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#E3262E] px-3 py-1.5 text-[11px] font-bold text-white shadow-2xs hover:bg-[#c81f26]"
+                            >
+                              <Plus className="h-3.5 w-3.5 stroke-[3]" />
+                              询问人工客服
+                            </button>
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
                           {msg.feedbackStatus === "PENDING" ? (
                             <span className="rounded bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">
                               已提交纠偏反馈（待管理员审核写入规则）：{msg.feedbackNote}
@@ -511,6 +551,29 @@ export default function AssistantPage() {
                             >
                               <Flag className="h-3 w-3" />
                               回答不够准确？提交纠偏反馈
+                            </button>
+                          )}
+
+                          {!msg.needsHumanSupport && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const msgIdx = messages.findIndex((m) => m.id === msg.id);
+                                const prevUserMsg =
+                                  msgIdx > 0
+                                    ? [...messages.slice(0, msgIdx)]
+                                        .reverse()
+                                        .find((m) => m.role === "USER")?.content || ""
+                                    : "";
+                                openHumanQuestionDrawer({
+                                  topic: prevUserMsg.slice(0, 80) || "人工客服咨询",
+                                  detail: prevUserMsg,
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-slate-500 hover:border-[#07376B] hover:text-[#07376B]"
+                            >
+                              <Plus className="h-3 w-3" />
+                              人工客服提问
                             </button>
                           )}
                         </div>

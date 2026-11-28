@@ -108,7 +108,7 @@ export function Navbar() {
               className="relative inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#07376B] hover:border-[#07376B] hover:bg-slate-50"
             >
               <ClipboardList className="h-4 w-4" />
-              <span>询价清单</span>
+              <span>询价 / 提问</span>
               {totalQty > 0 && (
                 <span className="ml-0.5 rounded-full bg-[#E3262E] px-1.5 py-0.2 text-[10px] font-bold text-white">
                   {totalQty}

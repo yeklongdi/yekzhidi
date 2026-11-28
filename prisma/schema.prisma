@@ -111,6 +111,8 @@ model ChatMessage {
   content           String
   matchedProductIds String      @default("[]")
   usedRuleIds       String      @default("[]")
+  needsHumanSupport Boolean     @default(false)
+  humanTopic        String?
   feedbackStatus    String      @default("NONE") // NONE | PENDING | APPROVED | REJECTED
   feedbackNote      String?
   feedbackAt        DateTime?
@@ -118,18 +120,20 @@ model ChatMessage {
 }
 
 model Inquiry {
-  id          String        @id @default(cuid())
-  inquiryCode String        @unique
-  userId      String?
-  user        User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
-  companyName String
-  contactName String
-  phone       String
-  notes       String        @default("")
-  status      String        @default("NEW") // NEW | QUOTED | CLOSED
-  adminNotes  String        @default("")
-  createdAt   DateTime      @default(now())
-  items       InquiryItem[]
+  id            String        @id @default(cuid())
+  inquiryCode   String        @unique
+  type          String        @default("QUOTE") // QUOTE | QUESTION
+  questionTopic String        @default("")
+  userId        String?
+  user          User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  companyName   String
+  contactName   String
+  phone         String
+  notes         String        @default("")
+  status        String        @default("NEW") // NEW | QUOTED | CLOSED
+  adminNotes    String        @default("")
+  createdAt     DateTime      @default(now())
+  items         InquiryItem[]
 }
 
 model InquiryItem {

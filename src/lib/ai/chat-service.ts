@@ -4,6 +4,8 @@ import { canViewPrice, sanitizeProductForViewer } from "@/lib/pricing/policy";
 import { callLlm, type ChatTurn, type LlmConfigInput } from "@/lib/llm/provider";
 import {
   DEFAULT_SYSTEM_PERSONA,
+  detectMissingInfoFallback,
+  parseHumanEscalationFromReply,
   parseProductIdsFromReply,
 } from "@/lib/ai/matching";
 import {
@@ -110,6 +112,8 @@ export async function generateAssistantReply(params: {
 
   let assistantText = "";
   let finalProductIds: string[] = [];
+  let needsHumanSupport = false;
+  let humanTopic = "";
   let llmUsed = false;
   let llmError: string | null = null;
 
@@ -198,7 +202,8 @@ export async function generateAssistantReply(params: {
         boqInstruction,
         "",
         "【输出格式要求】",
-        `当你向客户推荐或提及上述真实商品时，请在整段回复的最后一行附上严格格式标记：[[PRODUCT_IDS: id1, id2]]（仅填写上方确实存在且相关的商品 ID，最多 ${hasAttachments ? 24 : 6} 个；若无匹配商品则不要输出该标记）。`,
+        `1. 当你向客户推荐或提及上述真实商品时，请在末尾附上：[[PRODUCT_IDS: id1, id2]]（仅填写上方确实存在且相关的商品 ID，最多 ${hasAttachments ? 24 : 6} 个）。`,
+        "2. 当客户询问的内容、型号、价格、证书或规格在上方【真实商品目录】中查不到或不完整时，请在回复末尾再附上一行：[[ASK_HUMAN: 简短概括需要人工客服解答的问题或缺失型号]]，以便前端自动弹出「+ 询问人工客服」入口。",
       ].join("\n");
 
       const attachmentPromptBlock =
@@ -250,15 +255,21 @@ export async function generateAssistantReply(params: {
         turns,
       );
 
-      const parsed = parseProductIdsFromReply(llmRes.content);
-      assistantText = parsed.cleanText;
+      const parsedIds = parseProductIdsFromReply(llmRes.content);
+      const parsedHuman = parseHumanEscalationFromReply(parsedIds.cleanText);
+      assistantText = parsedHuman.cleanText;
       const validIdsSet = new Set(sanitizedCandidates.map((p) => p.id));
-      finalProductIds = parsed.productIds.filter((id) => validIdsSet.has(id));
-      if (finalProductIds.length === 0 && sanitizedCandidates.length > 0) {
+      finalProductIds = parsedIds.productIds.filter((id) => validIdsSet.has(id));
+      if (finalProductIds.length === 0 && sanitizedCandidates.length > 0 && !parsedHuman.needsHumanSupport) {
         finalProductIds = sanitizedCandidates
           .slice(0, hasAttachments ? 20 : 4)
           .map((p) => p.id);
       }
+      needsHumanSupport =
+        parsedHuman.needsHumanSupport ||
+        detectMissingInfoFallback(assistantText, finalProductIds.length);
+      humanTopic =
+        parsedHuman.humanTopic || (needsHumanSupport ? userMessage.slice(0, 120) : "");
       llmUsed = true;
     } catch (err) {
       llmError = err instanceof Error ? err.message : "调用大模型失败";
@@ -287,6 +298,10 @@ export async function generateAssistantReply(params: {
         ? lines.join("\n")
         : '暂未检索到相关商品，请尝试换用尺寸（如 20mm、1/2"）或品牌/材质关键词。';
     assistantText = `${reasonPrefix}\n\n${fallbackBody}`;
+    needsHumanSupport = detectMissingInfoFallback(assistantText, finalProductIds.length);
+    if (needsHumanSupport) {
+      humanTopic = userMessage.slice(0, 120);
+    }
   }
 
   const usedRuleIds = activeRules.map((r) => r.id);
@@ -298,6 +313,8 @@ export async function generateAssistantReply(params: {
       content: assistantText,
       matchedProductIds: JSON.stringify(finalProductIds),
       usedRuleIds: JSON.stringify(usedRuleIds),
+      needsHumanSupport,
+      humanTopic: humanTopic || null,
     },
   });
 

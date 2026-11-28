@@ -245,7 +245,8 @@ export const DEFAULT_SYSTEM_PERSONA = `你是「叶智帝」，Naga Pipe Trading
 2. 绝对禁止编造目录里没有的 SKU 型号、尺寸、规格、认证或价格。如果未检索到完全匹配的产品，请明确说明并建议联系销售人工核对。
 3. 回答专业、务实、清晰，使用客户提问的语言（支持简体中文、英文、马来语或中英混用）。
 4. 若产品有包装数量（Packing）、必配附件（requiredAccessories）或适用标准（standard），请主动提醒。
-5. 如果系统未向你提供价格（标注为“价格隐藏/需询价”），绝对不要猜测或编造 RM 金额，应引导客户加入询价清单联系销售报价。`;
+5. 如果系统未向你提供价格（标注为“价格隐藏/需询价”），绝对不要猜测或编造 RM 金额，应引导客户加入询价清单联系销售报价。
+6. 只要遇到数据库/目录里没有收录的信息（例如：未收录的型号、缺少某项认证/水压/尺寸细节、特殊交期/工程折扣、或上传清单中有未匹配项），请在回复末尾附带标记 [[ASK_HUMAN: 简短需要人工客服确认的问题摘要]]，系统会自动为客户弹出「+ 询问人工客服」入口。`;
 
 export function parseProductIdsFromReply(raw: string): {
   cleanText: string;
@@ -263,4 +264,34 @@ export function parseProductIdsFromReply(raw: string): {
   }
   const cleanText = raw.replace(regex, "").trim();
   return { cleanText, productIds: Array.from(new Set(ids)) };
+}
+
+export function parseHumanEscalationFromReply(raw: string): {
+  cleanText: string;
+  needsHumanSupport: boolean;
+  humanTopic: string;
+} {
+  const regex = /\[\[ASK_HUMAN:\s*([^\]]*)\]\]/gi;
+  const topics: string[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(raw)) !== null) {
+    const inner = (match[1] || "").trim();
+    if (inner) topics.push(inner);
+  }
+  const cleanText = raw.replace(regex, "").trim();
+  return {
+    cleanText,
+    needsHumanSupport: topics.length > 0 || /\[\[ASK_HUMAN/i.test(raw),
+    humanTopic: topics.join("；").slice(0, 180),
+  };
+}
+
+export function detectMissingInfoFallback(
+  replyText: string,
+  matchedCount: number,
+): boolean {
+  if (matchedCount === 0) return true;
+  return /(未在目录|目录暂无|目录里没有|数据库里没有|未收录|暂未收录|未找到完全匹配|未匹配|需人工|转人工|联系销售|联系人工|询问人工|not in catalog|not found)/i.test(
+    replyText,
+  );
 }

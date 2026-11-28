@@ -66,6 +66,11 @@ interface AppShellContextValue {
   cart: CartItem[];
   cartOpen: boolean;
   setCartOpen: (open: boolean) => void;
+  drawerTab: "QUOTE" | "QUESTION";
+  setDrawerTab: (tab: "QUOTE" | "QUESTION") => void;
+  questionDraft: { topic: string; detail: string } | null;
+  setQuestionDraft: (draft: { topic: string; detail: string } | null) => void;
+  openHumanQuestionDrawer: (draft?: { topic: string; detail: string }) => void;
   cartToast: string | null;
   dismissCartToast: () => void;
   addToCart: (p: ProductItem, qty?: number) => void;
@@ -84,6 +89,11 @@ export function AppShellProvider({ children }: { children: React.ReactNode }) {
   const [authLoading, setAuthLoading] = useState(true);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<"QUOTE" | "QUESTION">("QUOTE");
+  const [questionDraft, setQuestionDraft] = useState<{
+    topic: string;
+    detail: string;
+  } | null>(null);
   const [cartToast, setCartToast] = useState<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -179,6 +189,15 @@ export function AppShellProvider({ children }: { children: React.ReactNode }) {
     setCart([]);
   }, []);
 
+  const openHumanQuestionDrawer = useCallback(
+    (draft?: { topic: string; detail: string }) => {
+      if (draft) setQuestionDraft(draft);
+      setDrawerTab("QUESTION");
+      setCartOpen(true);
+    },
+    [],
+  );
+
   return (
     <AppShellContext.Provider
       value={{
@@ -190,6 +209,11 @@ export function AppShellProvider({ children }: { children: React.ReactNode }) {
         cart,
         cartOpen,
         setCartOpen,
+        drawerTab,
+        setDrawerTab,
+        questionDraft,
+        setQuestionDraft,
+        openHumanQuestionDrawer,
         cartToast,
         dismissCartToast,
         addToCart,

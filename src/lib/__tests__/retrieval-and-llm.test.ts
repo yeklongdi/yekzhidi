@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { extractSearchTerms, scoreProducts } from "@/lib/ai/matching";
+import {
+  detectMissingInfoFallback,
+  parseHumanEscalationFromReply,
+} from "@/lib/ai/matching";
 import { parseProductIdsFromReply } from "@/lib/ai/chat-service";
 import { withBasePath } from "@/lib/base-path";
 import { callLlm } from "@/lib/llm/provider";
@@ -55,6 +59,19 @@ describe("retrieval helpers", () => {
     expect(hits.length).toBe(1);
     expect(hits[0].sku).toBe("PPR-ELB-20");
     expect(withBasePath("/uploads/a.png")).toBe("/uploads/a.png");
+  });
+
+  it("parses [[ASK_HUMAN: ...]] and detects missing-info fallback", () => {
+    const res = parseHumanEscalationFromReply(
+      "目录暂无此款 Kohler 阀芯。\n[[ASK_HUMAN: 确认 K-8304 预埋阀芯价格与交期]]",
+    );
+    expect(res.needsHumanSupport).toBe(true);
+    expect(res.humanTopic).toBe("确认 K-8304 预埋阀芯价格与交期");
+    expect(res.cleanText).toBe("目录暂无此款 Kohler 阀芯。");
+
+    expect(detectMissingInfoFallback("已匹配 20mm 弯头", 2)).toBe(false);
+    expect(detectMissingInfoFallback("目录里没有该型号，建议联系人工", 1)).toBe(true);
+    expect(detectMissingInfoFallback("ok", 0)).toBe(true);
   });
 });
 

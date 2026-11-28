@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, ClipboardList, Save, Settings } from "lucide-react";
+import { CheckCircle2, ClipboardList, Headset, Save, Settings } from "lucide-react";
 import { apiFetch } from "@/lib/client-api";
 
 interface InquiryRow {
   id: string;
   inquiryCode: string;
+  type?: string;
+  questionTopic?: string;
   companyName: string;
   contactName: string;
   phone: string;
@@ -33,6 +35,7 @@ export function SettingsInquiriesTab() {
   const [savedNotice, setSavedNotice] = useState(false);
 
   const [inquiries, setInquiries] = useState<InquiryRow[]>([]);
+  const [typeFilter, setTypeFilter] = useState<"ALL" | "QUESTION" | "QUOTE">("ALL");
 
   const loadAll = useCallback(async () => {
     const [sRes, iRes] = await Promise.all([
@@ -85,9 +88,14 @@ export function SettingsInquiriesTab() {
     await loadAll();
   };
 
+  const filteredInquiries = inquiries.filter((inq) => {
+    const t = inq.type === "QUESTION" ? "QUESTION" : "QUOTE";
+    if (typeFilter === "ALL") return true;
+    return t === typeFilter;
+  });
+
   return (
     <div className="space-y-8">
-      {/* Site & Price Visibility Settings */}
       <section className="rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="mb-1 flex items-center gap-1.5 text-base font-extrabold text-[#07376B]">
           <Settings className="h-4 w-4 text-[#E3262E]" />
@@ -193,61 +201,113 @@ export function SettingsInquiriesTab() {
         </form>
       </section>
 
-      {/* Inquiries List */}
       <section className="rounded-xl border border-slate-200 bg-white p-5">
-        <h2 className="mb-3 flex items-center gap-1.5 text-base font-extrabold text-[#07376B]">
-          <ClipboardList className="h-4 w-4 text-[#E3262E]" />
-          客户提交的询价清单（{inquiries.length} 单）
-        </h2>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-1.5 text-base font-extrabold text-[#07376B]">
+            <ClipboardList className="h-4 w-4 text-[#E3262E]" />
+            客户询价单与人工提问记录（{filteredInquiries.length} 条）
+          </h2>
+          <div className="flex gap-1.5 rounded-md bg-slate-100 p-1 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setTypeFilter("ALL")}
+              className={`rounded px-3 py-1 ${
+                typeFilter === "ALL" ? "bg-[#07376B] text-white" : "text-slate-600"
+              }`}
+            >
+              全部
+            </button>
+            <button
+              type="button"
+              onClick={() => setTypeFilter("QUESTION")}
+              className={`rounded px-3 py-1 ${
+                typeFilter === "QUESTION" ? "bg-[#E3262E] text-white" : "text-slate-600"
+              }`}
+            >
+              人工提问
+            </button>
+            <button
+              type="button"
+              onClick={() => setTypeFilter("QUOTE")}
+              className={`rounded px-3 py-1 ${
+                typeFilter === "QUOTE" ? "bg-[#07376B] text-white" : "text-slate-600"
+              }`}
+            >
+              商品询价
+            </button>
+          </div>
+        </div>
 
-        {inquiries.length === 0 ? (
+        {filteredInquiries.length === 0 ? (
           <div className="rounded-lg bg-[#F6F8FA] p-6 text-center text-xs text-slate-500">
-            暂无客户提交的询价清单。
+            暂无客户记录。
           </div>
         ) : (
           <div className="space-y-3">
-            {inquiries.map((inq) => (
-              <div key={inq.id} className="rounded-lg border border-slate-200 bg-[#F6F8FA] p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <span className="font-mono text-xs font-bold text-[#07376B]">
-                      {inq.inquiryCode}
-                    </span>
-                    <span className="ml-2 text-xs font-bold text-slate-900">
-                      {inq.companyName}
-                    </span>
-                    <span className="ml-2 text-xs text-slate-500">
-                      {inq.contactName} · {inq.phone}
-                    </span>
-                  </div>
-                  <select
-                    value={inq.status}
-                    onChange={(e) => updateInquiryStatus(inq.id, e.target.value)}
-                    className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
-                  >
-                    <option value="NEW">NEW（新询价）</option>
-                    <option value="QUOTED">QUOTED（已报价）</option>
-                    <option value="CLOSED">CLOSED（已完结）</option>
-                  </select>
-                </div>
-
-                {inq.notes && (
-                  <p className="mt-1.5 text-xs text-slate-600">备注：{inq.notes}</p>
-                )}
-
-                <div className="mt-2.5 space-y-1 rounded bg-white p-2.5 text-xs">
-                  {inq.items.map((item) => (
-                    <div key={item.id} className="flex justify-between gap-2">
-                      <span>
-                        <code className="font-mono text-[#07376B]">{item.sku}</code> {item.name}{" "}
-                        {item.sizeSpec ? `(${item.sizeSpec})` : ""}
+            {filteredInquiries.map((inq) => {
+              const isQuestion = inq.type === "QUESTION";
+              return (
+                <div key={inq.id} className="rounded-lg border border-slate-200 bg-[#F6F8FA] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold ${
+                          isQuestion
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-[#07376B]/10 text-[#07376B]"
+                        }`}
+                      >
+                        {isQuestion && <Headset className="h-3 w-3" />}
+                        {isQuestion ? "人工提问" : "商品询价"}
                       </span>
-                      <span className="shrink-0 font-bold">× {item.quantity}</span>
+                      <span className="font-mono text-xs font-bold text-[#07376B]">
+                        {inq.inquiryCode}
+                      </span>
+                      <span className="text-xs font-bold text-slate-900">{inq.companyName}</span>
+                      <span className="text-xs text-slate-500">
+                        {inq.contactName} · {inq.phone}
+                      </span>
                     </div>
-                  ))}
+                    <select
+                      value={inq.status}
+                      onChange={(e) => updateInquiryStatus(inq.id, e.target.value)}
+                      className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
+                    >
+                      <option value="NEW">NEW（待处理）</option>
+                      <option value="QUOTED">QUOTED（已回复/已报价）</option>
+                      <option value="CLOSED">CLOSED（已完结）</option>
+                    </select>
+                  </div>
+
+                  {inq.questionTopic && (
+                    <div className="mt-2 text-xs font-bold text-slate-900">
+                      提问主题：{inq.questionTopic}
+                    </div>
+                  )}
+
+                  {inq.notes && (
+                    <p className="mt-1 whitespace-pre-wrap text-xs text-slate-700">
+                      {isQuestion ? "详情：" : "备注："}
+                      {inq.notes}
+                    </p>
+                  )}
+
+                  {inq.items && inq.items.length > 0 && (
+                    <div className="mt-2.5 space-y-1 rounded bg-white p-2.5 text-xs">
+                      {inq.items.map((item) => (
+                        <div key={item.id} className="flex justify-between gap-2">
+                          <span>
+                            <code className="font-mono text-[#07376B]">{item.sku}</code> {item.name}{" "}
+                            {item.sizeSpec ? `(${item.sizeSpec})` : ""}
+                          </span>
+                          <span className="shrink-0 font-bold">× {item.quantity}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

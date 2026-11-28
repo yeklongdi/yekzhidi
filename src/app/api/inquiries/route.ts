@@ -5,23 +5,44 @@ import { getCurrentUser, requireUser } from "@/lib/auth/session";
 import { canViewPrice } from "@/lib/pricing/policy";
 import { handleApiError } from "@/lib/api-helpers";
 
-const inquirySchema = z.object({
-  companyName: z.string().min(1, "请填写公司名称"),
-  contactName: z.string().min(1, "请填写联系人"),
-  phone: z.string().min(5, "请填写联系电话"),
-  notes: z.string().optional(),
-  items: z
-    .array(
-      z.object({
-        productId: z.string().optional(),
-        sku: z.string().min(1),
-        name: z.string().min(1),
-        sizeSpec: z.string().optional(),
-        quantity: z.number().int().min(1).max(100000),
-      }),
-    )
-    .min(1, "请至少加入一件商品"),
-});
+const inquirySchema = z
+  .object({
+    type: z.enum(["QUOTE", "QUESTION"]).default("QUOTE"),
+    questionTopic: z.string().max(200).optional(),
+    companyName: z.string().min(1, "请填写公司名称"),
+    contactName: z.string().min(1, "请填写联系人"),
+    phone: z.string().min(5, "请填写联系电话"),
+    notes: z.string().max(3000).optional(),
+    items: z
+      .array(
+        z.object({
+          productId: z.string().optional(),
+          sku: z.string().min(1),
+          name: z.string().min(1),
+          sizeSpec: z.string().optional(),
+          quantity: z.number().int().min(1).max(100000),
+        }),
+      )
+      .default([]),
+  })
+  .superRefine((data, ctx) => {
+    if (data.type === "QUOTE" && data.items.length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "提交询价单请至少加入一件商品",
+      });
+    }
+    if (
+      data.type === "QUESTION" &&
+      !(data.questionTopic || "").trim() &&
+      !(data.notes || "").trim()
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "请填写要向人工客服提问的问题内容",
+      });
+    }
+  });
 
 export async function GET() {
   try {
@@ -52,7 +73,6 @@ export async function POST(req: NextRequest) {
     const body = inquirySchema.parse(await req.json());
     const allowPrice = canViewPrice(siteSetting.priceVisibility, user);
 
-    // Look up canonical product prices if visible
     const productIds = body.items
       .map((i) => i.productId)
       .filter((id): id is string => Boolean(id));
@@ -70,29 +90,35 @@ export async function POST(req: NextRequest) {
       now.getDate(),
     ).padStart(2, "0")}`;
     const randPart = Math.random().toString(36).slice(2, 6).toUpperCase();
-    const inquiryCode = `INQ-${datePart}-${randPart}`;
+    const prefix = body.type === "QUESTION" ? "ASK" : "INQ";
+    const inquiryCode = `${prefix}-${datePart}-${randPart}`;
 
     const created = await prisma.inquiry.create({
       data: {
         inquiryCode,
+        type: body.type,
+        questionTopic: (body.questionTopic || "").trim(),
         userId: user?.id ?? null,
         companyName: body.companyName.trim(),
         contactName: body.contactName.trim(),
         phone: body.phone.trim(),
         notes: (body.notes || "").trim(),
-        items: {
-          create: body.items.map((item) => ({
-            productId: item.productId || null,
-            sku: item.sku,
-            name: item.name,
-            sizeSpec: item.sizeSpec || "",
-            quantity: item.quantity,
-            unitPrice:
-              allowPrice && item.productId
-                ? (priceMap.get(item.productId) ?? null)
-                : null,
-          })),
-        },
+        items:
+          body.items.length > 0
+            ? {
+                create: body.items.map((item) => ({
+                  productId: item.productId || null,
+                  sku: item.sku,
+                  name: item.name,
+                  sizeSpec: item.sizeSpec || "",
+                  quantity: item.quantity,
+                  unitPrice:
+                    allowPrice && item.productId
+                      ? (priceMap.get(item.productId) ?? null)
+                      : null,
+                })),
+              }
+            : undefined,
       },
       include: { items: true },
     });
