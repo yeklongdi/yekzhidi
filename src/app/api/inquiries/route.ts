@@ -7,7 +7,7 @@ import { handleApiError } from "@/lib/api-helpers";
 
 const inquirySchema = z
   .object({
-    type: z.enum(["QUOTE", "QUESTION"]).default("QUOTE"),
+    type: z.enum(["QUOTE", "QUESTION"]).default("QUESTION"),
     questionTopic: z.string().max(200).optional(),
     companyName: z.string().min(1, "请填写公司名称"),
     contactName: z.string().min(1, "请填写联系人"),
@@ -29,17 +29,18 @@ const inquirySchema = z
     if (data.type === "QUOTE" && data.items.length === 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "提交询价单请至少加入一件商品",
+        message: "提交记录请至少加入一件商品",
       });
     }
     if (
       data.type === "QUESTION" &&
       !(data.questionTopic || "").trim() &&
-      !(data.notes || "").trim()
+      !(data.notes || "").trim() &&
+      data.items.length === 0
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "请填写要向人工客服提问的问题内容",
+        message: "请填写要向人工客服提问的问题内容或关联商品",
       });
     }
   });

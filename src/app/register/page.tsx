@@ -73,7 +73,7 @@ export default function RegisterPage() {
           <h1 className="text-xl font-extrabold text-[#07376B]">注册客户账号</h1>
           <div className="mt-1.5 h-1 w-10 bg-[#E3262E]" />
           <p className="mt-2 text-xs text-slate-500">
-            开通企业/采购账号，享受叶智帝 AI 选型顾问与历史询价记录。
+            开通企业/采购账号，享受叶智帝 AI 选型顾问与人工客服提问记录。
           </p>
         </div>
 

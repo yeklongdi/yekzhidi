@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Bot,
-  ClipboardList,
+  Headset,
   LogIn,
   LogOut,
   MessageCircle,
@@ -38,7 +38,7 @@ export function Navbar() {
           {IS_STATIC_DEMO
             ? "GitHub 静态体验版（数据存当前浏览器，支持客户自填 API 测试）"
             : siteConfig?.priceVisibility === "HIDDEN_QUOTE_ONLY"
-              ? "当前为询价模式：加入清单即可获取工程报价"
+              ? "价格资料持续完善中 · 如有疑问可随时向人工客服提问"
               : siteConfig?.priceVisibility === "LOGGED_IN_ONLY"
                 ? "登录企业账号后可查看参考报价并启用叶智帝 AI"
                 : "已开启参考价展示 · 支持叶智帝 AI 智能配单"}
@@ -107,8 +107,8 @@ export function Navbar() {
               onClick={() => setCartOpen(true)}
               className="relative inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#07376B] hover:border-[#07376B] hover:bg-slate-50"
             >
-              <ClipboardList className="h-4 w-4" />
-              <span>询价 / 提问</span>
+              <Headset className="h-4 w-4 text-[#E3262E]" />
+              <span>人工客服提问</span>
               {totalQty > 0 && (
                 <span className="ml-0.5 rounded-full bg-[#E3262E] px-1.5 py-0.2 text-[10px] font-bold text-white">
                   {totalQty}
@@ -174,12 +174,12 @@ export function Navbar() {
       {/* Floating WhatsApp button */}
       <a
         href={`https://wa.me/${waNumber}?text=${encodeURIComponent(
-          "您好 Naga Pipe 团队，我想咨询管材/Kohler 产品报价。",
+          "您好 Naga Pipe 人工客服，我想咨询管材/Kohler 产品问题。",
         )}`}
         target="_blank"
         rel="noreferrer"
         className="fixed right-5 bottom-5 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-[#4DC247] text-white shadow-lg transition-transform hover:scale-105"
-        title="WhatsApp 联系销售团队"
+        title="WhatsApp 联系人工客服"
       >
         <MessageCircle className="h-6 w-6" />
       </a>

@@ -139,7 +139,7 @@ export default function AssistantPage() {
     if ((!trimmed && currentAttachments.length === 0) || sending) return;
 
     const effectiveText =
-      trimmed || "请帮我解析上传的文件，集中整理并匹配所有商品型号，方便我加入询价单。";
+      trimmed || "请帮我解析上传的文件，集中整理并匹配所有商品型号；如有目录未收录的请提示我向人工客服提问。";
     const attachmentLines = currentAttachments.map(
       (a) => `📎 ${a.name}${a.summary ? ` (${a.summary})` : ""}`,
     );
@@ -469,7 +469,7 @@ export default function AssistantPage() {
                                     className="inline-flex items-center gap-1 rounded bg-[#E3262E] px-3 py-1 text-[11px] font-bold text-white hover:bg-[#c81f26]"
                                   >
                                     <CheckCheck className="h-3.5 w-3.5" />
-                                    一键全部加入询价单（+{unadded.length} 款）
+                                    一键关联到客服提问（+{unadded.length} 款）
                                   </button>
                                 ) : (
                                   <button
@@ -478,7 +478,7 @@ export default function AssistantPage() {
                                     className="inline-flex items-center gap-1 rounded bg-[#4DC247] px-3 py-1 text-[11px] font-bold text-white hover:opacity-90"
                                   >
                                     <CheckCheck className="h-3.5 w-3.5" />
-                                    已全部在询价单中 · 查看清单
+                                    已全部关联 · 打开客服提问
                                   </button>
                                 )}
                               </div>

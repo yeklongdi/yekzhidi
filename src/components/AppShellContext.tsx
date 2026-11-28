@@ -66,8 +66,6 @@ interface AppShellContextValue {
   cart: CartItem[];
   cartOpen: boolean;
   setCartOpen: (open: boolean) => void;
-  drawerTab: "QUOTE" | "QUESTION";
-  setDrawerTab: (tab: "QUOTE" | "QUESTION") => void;
   questionDraft: { topic: string; detail: string } | null;
   setQuestionDraft: (draft: { topic: string; detail: string } | null) => void;
   openHumanQuestionDrawer: (draft?: { topic: string; detail: string }) => void;
@@ -89,7 +87,6 @@ export function AppShellProvider({ children }: { children: React.ReactNode }) {
   const [authLoading, setAuthLoading] = useState(true);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<"QUOTE" | "QUESTION">("QUOTE");
   const [questionDraft, setQuestionDraft] = useState<{
     topic: string;
     detail: string;
@@ -168,7 +165,7 @@ export function AppShellProvider({ children }: { children: React.ReactNode }) {
         },
       ];
     });
-    setCartToast(`已加入询价清单：${p.sku}`);
+    setCartToast(`已关联到客服提问：${p.sku}`);
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => setCartToast(null), 2600);
   }, []);
@@ -192,7 +189,6 @@ export function AppShellProvider({ children }: { children: React.ReactNode }) {
   const openHumanQuestionDrawer = useCallback(
     (draft?: { topic: string; detail: string }) => {
       if (draft) setQuestionDraft(draft);
-      setDrawerTab("QUESTION");
       setCartOpen(true);
     },
     [],
@@ -209,8 +205,6 @@ export function AppShellProvider({ children }: { children: React.ReactNode }) {
         cart,
         cartOpen,
         setCartOpen,
-        drawerTab,
-        setDrawerTab,
         questionDraft,
         setQuestionDraft,
         openHumanQuestionDrawer,

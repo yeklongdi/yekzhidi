@@ -153,7 +153,7 @@ export async function generateAssistantReply(params: {
                 const priceInfo =
                   p.priceVisible && p.unitPriceRm !== null
                     ? `RM ${p.unitPriceRm.toFixed(2)} / ${p.priceUnit}`
-                    : "价格隐藏（请引导客户加入询价清单联系销售报价）";
+                    : "价格暂未开放（请引导客户点击「+ 询问人工客服」提交提问）";
                 return [
                   `- ID: ${p.id}`,
                   `  SKU: ${p.sku}`,
@@ -184,7 +184,7 @@ export async function generateAssistantReply(params: {
             "客户上传了文件/清单，请系统性地逐行梳理客户文件中的所有商品型号/规格，重点输出：",
             "1.「已匹配型号汇总」（原文件型号/需求 -> 对应的真实 SKU、品名、规格、包装及建议数量）；",
             "2.「未匹配或需人工核对项」（如有未在目录查到的型号请明确列出）；",
-            "3. 最后一行 [[PRODUCT_IDS: ...]] 请尽量把本次匹配到的全部相关商品 ID 列出（最多 24 个），方便客户一键全部加入询价单。",
+            "3. 最后一行 [[PRODUCT_IDS: ...]] 请尽量把本次匹配到的全部相关商品 ID 列出（最多 24 个），方便客户一键关联到客服提问。",
           ].join("\n")
         : "";
 
@@ -289,7 +289,7 @@ export async function generateAssistantReply(params: {
       const priceText =
         p.priceVisible && p.unitPriceRm !== null
           ? `参考价 RM ${p.unitPriceRm.toFixed(2)}`
-          : "需加入询价单报价";
+          : "待补充（可向人工客服提问）";
       return `${idx + 1}. **${p.name}**（SKU: \`${p.sku}\` | 品牌: ${p.brand} | 规格: ${p.sizeSpec || "-"} | 包装: ${p.packing || "-"} | ${priceText}）`;
     });
 

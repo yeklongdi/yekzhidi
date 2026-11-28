@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
     const body = messageSchema.parse(await req.json());
     const effectiveMsg =
       body.message.trim() ||
-      "请帮我解析上传的文件，集中整理并匹配所有商品型号，方便我加入询价单。";
+      "请帮我解析上传的文件，集中整理并匹配所有商品型号；如有目录未收录的请提示我向人工客服提问。";
 
     let sessionId = body.sessionId;
     if (sessionId) {

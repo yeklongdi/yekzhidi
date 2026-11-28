@@ -219,8 +219,8 @@ export function CustomersTab() {
                     </span>
                   </div>
                   <div className="mt-0.5 text-xs text-slate-500">
-                    {c.contactName} · {c.phone} · {c.email} · 对话 {c._count.sessions} 次 / 询价{" "}
-                    {c._count.inquiries} 单
+                    {c.contactName} · {c.phone} · {c.email} · 对话 {c._count.sessions} 次 / 提问{" "}
+                    {c._count.inquiries} 条
                   </div>
                 </div>
                 {!isEditing && (

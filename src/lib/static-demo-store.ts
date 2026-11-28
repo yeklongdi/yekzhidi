@@ -162,7 +162,7 @@ function createSeedState(): DemoState {
         category: "GENERAL",
         triggerKeywords: "价格,型号,SKU,报价,RM",
         ruleContent:
-          "绝对不要编造商品目录中不存在的 SKU、尺寸或 RM 价格。当系统策略隐藏价格时，请引导客户点击「加入询价单」提交给销售报价。",
+          "绝对不要编造商品目录中不存在的 SKU、尺寸或 RM 价格。当系统未开放价格时，请引导客户点击「+ 询问人工客服」提交提问或联系销售确认。",
         priority: 100,
         sourceType: "ADMIN_FORM",
         isActive: true,
@@ -513,7 +513,7 @@ export async function handleStaticDemoRequest(
     const userText =
       String(body.message || "").trim() ||
       (hasAttachments
-        ? "请帮我解析上传的文件，集中整理并匹配所有商品型号，方便我加入询价单。"
+        ? "请帮我解析上传的文件，集中整理并匹配所有商品型号；如有目录未收录的请提示我向人工客服提问。"
         : "");
     if (!userText && !hasAttachments) return jsonResp({ error: "请输入问题或上传文件" }, 400);
 
@@ -622,7 +622,7 @@ export async function handleStaticDemoRequest(
               `  规格: ${p.sizeSpec || "-"} | 包装: ${p.packing || "-"}`,
               p.finish ? `  Finish: ${p.finish}` : null,
               p.requiredAccessories ? `  必配附件: ${p.requiredAccessories}` : null,
-              `  价格: ${p.priceVisible && p.unitPriceRm !== null ? `RM ${p.unitPriceRm.toFixed(2)}` : "隐藏/需询价"}`,
+              `  价格: ${p.priceVisible && p.unitPriceRm !== null ? `RM ${p.unitPriceRm.toFixed(2)}` : "价格暂未开放（可引导客户点击「+ 询问人工客服」）"}`,
             ]
               .filter(Boolean)
               .join("\n"),
@@ -636,7 +636,7 @@ export async function handleStaticDemoRequest(
               "客户上传了文件/清单，请系统性地逐行梳理客户文件中的所有商品型号/规格，重点输出：",
               "1.「已匹配型号汇总」（原文件型号/需求 -> 对应的真实 SKU、品名、规格、包装及建议数量）；",
               "2.「未匹配或需人工核对项」（如有未在目录查到的型号请明确列出）；",
-              "3. 最后一行 [[PRODUCT_IDS: ...]] 请尽量把本次匹配到的全部相关商品 ID 列出（最多 24 个），方便客户一键全部加入询价单。",
+              "3. 最后一行 [[PRODUCT_IDS: ...]] 请尽量把本次匹配到的全部相关商品 ID 列出（最多 24 个），方便客户一键关联到客服提问。",
             ].join("\n")
           : "";
 
@@ -710,7 +710,7 @@ export async function handleStaticDemoRequest(
       const prefix = llmError
         ? `当前浏览器直连 API 调用失败（${llmError}），可能是该接口未开启浏览器跨域 CORS。已为您展示本地真实商品库检索结果：`
         : hasAttachments
-          ? `已从您上传的文件中检索并集中匹配到以下 ${top.length} 个真实商品型号（配置大模型 API 后可自动汇总对照表；您也可直接点击下方「一键全部加入询价单」）：`
+          ? `已从您上传的文件中检索并集中匹配到以下 ${top.length} 个真实商品型号（配置大模型 API 后可自动汇总对照表；您也可一键关联到客服提问）：`
           : "当前尚未配置可用的 API Key（可点击右上角「填入 API（测试入口）」输入您自己的 Key 测试真实 AI 对话）。以下先展示真实商品库检索到的候选型号：";
       const lines = top.map(
         (p, idx) =>
@@ -761,7 +761,13 @@ export async function handleStaticDemoRequest(
   if (path === "/api/inquiries" && method === "POST") {
     const body = await parseJsonBody();
     const inqType: "QUOTE" | "QUESTION" =
-      body.type === "QUESTION" ? "QUESTION" : "QUOTE";
+      body.type === "QUOTE" ? "QUOTE" : "QUESTION";
+    const items = Array.isArray(body.items) ? body.items : [];
+    const topic = String(body.questionTopic || "").trim();
+    const notes = String(body.notes || "").trim();
+    if (inqType === "QUESTION" && !topic && !notes && items.length === 0) {
+      return jsonResp({ error: "请填写要向人工客服提问的问题内容或关联商品" }, 400);
+    }
     const prefix = inqType === "QUESTION" ? "ASK" : "INQ";
     const code = `${prefix}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${Math.random()
       .toString(36)
@@ -771,16 +777,16 @@ export async function handleStaticDemoRequest(
       id: `inq-${Date.now()}`,
       inquiryCode: code,
       type: inqType,
-      questionTopic: String(body.questionTopic || "").trim(),
+      questionTopic: topic,
       userId: activeUser?.id || null,
       companyName: String(body.companyName || ""),
       contactName: String(body.contactName || ""),
       phone: String(body.phone || ""),
-      notes: String(body.notes || ""),
+      notes,
       status: "NEW",
       adminNotes: "",
       createdAt: new Date().toISOString(),
-      items: (body.items || []).map((it: { productId?: string; sku: string; name: string; sizeSpec?: string; quantity: number }, idx: number) => ({
+      items: items.map((it: { productId?: string; sku: string; name: string; sizeSpec?: string; quantity: number }, idx: number) => ({
         id: `inqi-${Date.now()}-${idx}`,
         productId: it.productId || null,
         sku: it.sku,

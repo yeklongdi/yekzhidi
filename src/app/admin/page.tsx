@@ -57,7 +57,7 @@ export default function AdminPage() {
     { id: "rules", label: "反馈审核与教 AI", icon: MessageSquareHeart },
     { id: "products", label: "商品库与导入", icon: Database },
     { id: "customers", label: "客户档案与习惯", icon: Users },
-    { id: "settings", label: "价格策略与询价单", icon: Settings },
+    { id: "settings", label: "价格策略与客服提问", icon: Settings },
   ];
 
   return (

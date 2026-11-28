@@ -45,8 +45,8 @@ export default function HomePage() {
       desc: "前台纠偏反馈经管理员确认后写入正式规则库，后台还可随时对话教叶智帝新经验。",
     },
     {
-      title: "一键生成询价单直连 WhatsApp",
-      desc: "价格策略后台可控，选定型号后可立即生成工程询价清单提交后台或发送给销售。",
+      title: "AI 解答 + 人工客服无缝衔接",
+      desc: "商品参数与价格由资料库统一提供；遇到未收录型号或特殊工程需求，可一键提交人工客服提问或直连 WhatsApp。",
     },
   ];
 
@@ -66,7 +66,7 @@ export default function HomePage() {
               专为马来西亚工程承包商、设计师与五金采购打造。已接入{" "}
               <strong className="text-white">{totalProducts}</strong> 个真实产品 SKU 与{" "}
               <strong className="text-white">{totalRules}</strong> 条公司实战经验规则。登录即可向「叶智帝
-              AI」提问选型、核对包装规格，并一键发起批量询价。
+              AI」提问选型、核对包装规格，遇到未收录需求一键转人工客服。
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Link

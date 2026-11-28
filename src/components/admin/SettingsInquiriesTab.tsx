@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, ClipboardList, Headset, Save, Settings } from "lucide-react";
+import { CheckCircle2, Headset, Save, Settings } from "lucide-react";
 import { apiFetch } from "@/lib/client-api";
 
 interface InquiryRow {
@@ -116,7 +116,7 @@ export function SettingsInquiriesTab() {
                 onChange={() => setPriceVisibility("HIDDEN_QUOTE_ONLY")}
               />
               <span>
-                <strong>完全隐藏价格（推荐默认）</strong> — 仅显示规格与包装，引导客户加入询价单获取工程价
+                <strong>完全隐藏价格（推荐默认）</strong> — 仅显示规格与包装，提示客户通过人工客服提问获取报价
               </span>
             </label>
             <label className="flex cursor-pointer items-center gap-2">
@@ -204,38 +204,40 @@ export function SettingsInquiriesTab() {
       <section className="rounded-xl border border-slate-200 bg-white p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-1.5 text-base font-extrabold text-[#07376B]">
-            <ClipboardList className="h-4 w-4 text-[#E3262E]" />
-            客户询价单与人工提问记录（{filteredInquiries.length} 条）
+            <Headset className="h-4 w-4 text-[#E3262E]" />
+            人工客服提问记录（{filteredInquiries.length} 条）
           </h2>
-          <div className="flex gap-1.5 rounded-md bg-slate-100 p-1 text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => setTypeFilter("ALL")}
-              className={`rounded px-3 py-1 ${
-                typeFilter === "ALL" ? "bg-[#07376B] text-white" : "text-slate-600"
-              }`}
-            >
-              全部
-            </button>
-            <button
-              type="button"
-              onClick={() => setTypeFilter("QUESTION")}
-              className={`rounded px-3 py-1 ${
-                typeFilter === "QUESTION" ? "bg-[#E3262E] text-white" : "text-slate-600"
-              }`}
-            >
-              人工提问
-            </button>
-            <button
-              type="button"
-              onClick={() => setTypeFilter("QUOTE")}
-              className={`rounded px-3 py-1 ${
-                typeFilter === "QUOTE" ? "bg-[#07376B] text-white" : "text-slate-600"
-              }`}
-            >
-              商品询价
-            </button>
-          </div>
+          {inquiries.some((i) => i.type !== "QUESTION") && (
+            <div className="flex gap-1.5 rounded-md bg-slate-100 p-1 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setTypeFilter("ALL")}
+                className={`rounded px-3 py-1 ${
+                  typeFilter === "ALL" ? "bg-[#07376B] text-white" : "text-slate-600"
+                }`}
+              >
+                全部
+              </button>
+              <button
+                type="button"
+                onClick={() => setTypeFilter("QUESTION")}
+                className={`rounded px-3 py-1 ${
+                  typeFilter === "QUESTION" ? "bg-[#E3262E] text-white" : "text-slate-600"
+                }`}
+              >
+                人工提问
+              </button>
+              <button
+                type="button"
+                onClick={() => setTypeFilter("QUOTE")}
+                className={`rounded px-3 py-1 ${
+                  typeFilter === "QUOTE" ? "bg-[#07376B] text-white" : "text-slate-600"
+                }`}
+              >
+                历史询价
+              </button>
+            </div>
+          )}
         </div>
 
         {filteredInquiries.length === 0 ? (

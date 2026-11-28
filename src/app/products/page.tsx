@@ -65,7 +65,7 @@ function ProductsCatalogInner() {
           <h1 className="text-2xl font-extrabold text-[#07376B]">全部商品目录</h1>
           <div className="mt-1.5 h-1 w-12 bg-[#E3262E]" />
           <p className="mt-2 text-xs text-slate-500">
-            共检索到 <strong>{total}</strong> 个商品规格，可按材质、品牌或尺寸筛选，点击加入询价清单
+            共检索到 <strong>{total}</strong> 个商品规格，可按材质、品牌或尺寸筛选，点击可关联到人工客服提问
           </p>
         </div>
 

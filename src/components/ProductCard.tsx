@@ -103,14 +103,14 @@ export function ProductCard({
               </span>
             </span>
           ) : (
-            <span className="text-xs font-semibold text-slate-500">询价获取工程价</span>
+            <span className="text-xs font-semibold text-slate-500">待补充 / 问客服</span>
           )}
         </div>
         {inCart ? (
           <div className="flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5">
             <span className="inline-flex items-center gap-0.5 pr-1 text-[10px] font-bold text-emerald-700">
               <Check className="h-3 w-3" />
-              已加入
+              已关联
             </span>
             <button
               type="button"
@@ -139,7 +139,7 @@ export function ProductCard({
             className="inline-flex items-center gap-1 rounded bg-[#07376B] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#05284e]"
           >
             <Plus className="h-3 w-3" />
-            加入询价
+            关联提问
           </button>
         )}
       </div>
