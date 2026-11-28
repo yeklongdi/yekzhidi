@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+:root {
+  --bg-page: #ffffff;
+  --bg-section-alt: #f6f8fa;
+  --bg-topbar: #eef7ee;
+  --color-primary: #07376b;
+  --color-primary-hover: #05284e;
+  --color-accent: #e3262e;
+  --color-text-strong: #000000;
+  --color-text-body: #444444;
+  --color-text-inverse: #ffffff;
+  --color-whatsapp: #4dc247;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg-page);
+  color: var(--color-text-body);
+  font-family: "Inter", "Plus Jakarta Sans", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.bg-page {
+  background-color: var(--bg-page);
+}
+
+.bg-section-alt {
+  background-color: var(--bg-section-alt);
+}
+
+.bg-topbar {
+  background-color: var(--bg-topbar);
+}
+
+.text-brand-navy {
+  color: var(--color-primary);
+}
+
+.bg-brand-navy {
+  background-color: var(--color-primary);
+}
+
+.bg-brand-navy:hover {
+  background-color: var(--color-primary-hover);
+}
+
+.bg-brand-red {
+  background-color: var(--color-accent);
+}
+
+.text-brand-red {
+  color: var(--color-accent);
+}
+
+.border-brand-navy {
+  border-color: var(--color-primary);
+}

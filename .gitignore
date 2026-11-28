@@ -1,0 +1,10 @@
+node_modules/
+.next/
+out/
+.api-static-backup/
+prisma/dev.db
+prisma/dev.db-journal
+.env
+tsconfig.tsbuildinfo
+data/nagapipe-products.json
+data/parse-audit.json

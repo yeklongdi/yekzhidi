@@ -1,0 +1,145 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String        @id @default(cuid())
+  email           String        @unique
+  passwordHash    String
+  role            String        @default("CUSTOMER") // CUSTOMER | ADMIN
+  status          String        @default("ACTIVE") // ACTIVE | PENDING | DISABLED
+  companyName     String
+  contactName     String
+  phone           String
+  priceTier       String        @default("STANDARD") // STANDARD | CONTRACTOR | VIP
+  habitTags       String        @default("")
+  preferredBrands String        @default("")
+  habitNotes      String        @default("")
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  sessions        ChatSession[]
+  inquiries       Inquiry[]
+}
+
+model Product {
+  id                  String   @id @default(cuid())
+  sku                 String   @unique
+  name                String
+  category            String
+  subCategory         String   @default("")
+  brand               String   @default("Naga Pipe")
+  standard            String   @default("")
+  material            String   @default("")
+  sizeSpec            String   @default("")
+  finish              String   @default("")
+  roughInSpec         String   @default("")
+  requiredAccessories String   @default("")
+  packing             String   @default("")
+  unitPriceRm         Float?
+  priceUnit           String   @default("unit")
+  stockStatus         String   @default("IN_STOCK") // IN_STOCK | LOW_STOCK | INDENT
+  description         String   @default("")
+  imagePath           String?
+  sourceSheet         String   @default("")
+  extraJson           String   @default("{}")
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([category])
+  @@index([brand])
+  @@index([isActive])
+}
+
+model KnowledgeRule {
+  id              String   @id @default(cuid())
+  title           String
+  category        String   @default("GENERAL") // GENERAL | ACCESSORY | PRICING | SUBSTITUTION | INSTALLATION | CUSTOMER_HABIT
+  triggerKeywords String   @default("")
+  ruleContent     String
+  priority        Int      @default(10)
+  sourceType      String   @default("ADMIN_FORM") // ADMIN_FORM | ADMIN_CHAT | FEEDBACK_APPROVED
+  sourceMessageId String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model LlmSetting {
+  id              Int      @id @default(1)
+  provider        String   @default("OPENAI_COMPATIBLE") // OPENAI_COMPATIBLE | GEMINI
+  baseUrl         String   @default("https://api.openai.com/v1")
+  encryptedApiKey String?
+  apiKeyHint      String?
+  modelName       String   @default("gpt-4o-mini")
+  temperature     Float    @default(0.2)
+  systemPersona   String   @default("")
+  isEnabled       Boolean  @default(false)
+  updatedAt       DateTime @updatedAt
+}
+
+model SiteSetting {
+  id                Int      @id @default(1)
+  companyName       String   @default("Naga Pipe Trading Sdn Bhd")
+  whatsappNumber    String   @default("60120000000")
+  priceVisibility   String   @default("HIDDEN_QUOTE_ONLY") // HIDDEN_QUOTE_ONLY | LOGGED_IN_ONLY | PUBLIC_REFERENCE
+  allowSelfRegister Boolean  @default(true)
+  requireApproval   Boolean  @default(false)
+  updatedAt         DateTime @updatedAt
+}
+
+model ChatSession {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String        @default("新咨询对话")
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  messages  ChatMessage[]
+}
+
+model ChatMessage {
+  id                String      @id @default(cuid())
+  sessionId         String
+  session           ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role              String // USER | ASSISTANT
+  content           String
+  matchedProductIds String      @default("[]")
+  usedRuleIds       String      @default("[]")
+  feedbackStatus    String      @default("NONE") // NONE | PENDING | APPROVED | REJECTED
+  feedbackNote      String?
+  feedbackAt        DateTime?
+  createdAt         DateTime    @default(now())
+}
+
+model Inquiry {
+  id          String        @id @default(cuid())
+  inquiryCode String        @unique
+  userId      String?
+  user        User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  companyName String
+  contactName String
+  phone       String
+  notes       String        @default("")
+  status      String        @default("NEW") // NEW | QUOTED | CLOSED
+  adminNotes  String        @default("")
+  createdAt   DateTime      @default(now())
+  items       InquiryItem[]
+}
+
+model InquiryItem {
+  id        String  @id @default(cuid())
+  inquiryId String
+  inquiry   Inquiry @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  productId String?
+  sku       String
+  name      String
+  sizeSpec  String
+  quantity  Int     @default(1)
+  unitPrice Float?
+}

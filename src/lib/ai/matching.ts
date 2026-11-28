@@ -1,0 +1,210 @@
+export interface MatchableProduct {
+  id: string;
+  sku: string;
+  name: string;
+  category: string;
+  subCategory: string;
+  brand: string;
+  standard: string;
+  material: string;
+  sizeSpec: string;
+  finish: string;
+  roughInSpec: string;
+  requiredAccessories: string;
+  packing: string;
+  unitPriceRm: number | null;
+  priceUnit: string;
+  stockStatus: string;
+  description: string;
+  imagePath: string | null;
+  sourceSheet: string;
+}
+
+export interface MatchableRule {
+  id: string;
+  title: string;
+  category: string;
+  triggerKeywords: string;
+  ruleContent: string;
+  priority: number;
+  sourceType: string;
+  isActive: boolean;
+}
+
+const CN_EN_SYNONYMS: Array<[string, string[]]> = [
+  ["弯头", ["elbow", "bend", "90", "45"]],
+  ["90度", ["90", "elbow", "bend"]],
+  ["45度", ["45", "elbow", "bend"]],
+  ["三通", ["tee", "branch"]],
+  ["等径三通", ["equal tee"]],
+  ["异径三通", ["reducing tee"]],
+  ["直接", ["socket", "coupling", "coupler"]],
+  ["管箍", ["socket", "coupling"]],
+  ["补芯", ["reducing bush", "bush"]],
+  ["大小头", ["reducer", "reducing"]],
+  ["变径", ["reducer", "reducing"]],
+  ["管帽", ["end cap", "cap", "plug"]],
+  ["堵头", ["end cap", "plug"]],
+  ["法兰", ["flange", "backing ring"]],
+  ["活接", ["union"]],
+  ["阀门", ["valve", "ball valve", "stopcock"]],
+  ["球阀", ["ball valve"]],
+  ["角阀", ["angle valve"]],
+  ["地漏", ["floor gully", "gully trap", "trap"]],
+  ["存水弯", ["trap", "p-trap", "s-trap"]],
+  ["套管", ["pipe sleeve", "sleeve"]],
+  ["卡压", ["easy-press", "press"]],
+  ["电熔", ["electrofusion", "elgef"]],
+  ["热熔", ["butt fusion", "pp-r", "ppr"]],
+  ["铜管", ["copper", "en1057", "bs 864"]],
+  ["铜件", ["copper", "capillary", "gunmetal"]],
+  ["黄铜", ["brass"]],
+  ["冷水", ["cold", "pn10", "pn16", "pe"]],
+  ["热水", ["hot", "pn20", "pb", "pe-rt"]],
+  ["排水", ["waste", "drainage", "soil", "upvc", "ae"]],
+  ["排污", ["sewer", "sewerage", "upvc", "dwc"]],
+  ["波纹管", ["corrugated"]],
+  ["穿线管", ["cable protection"]],
+  ["内丝", ["female", "fi", "fp"]],
+  ["外丝", ["male", "mi", "mp"]],
+  ["科勒", ["kohler"]],
+  ["马桶", ["wc", "toilet", "water closet", "kohler"]],
+  ["花洒", ["shower", "kohler"]],
+  ["龙头", ["mixer", "faucet", "tap", "kohler"]],
+  ["面盆", ["basin", "lavatory", "kohler"]],
+];
+
+export function extractSearchTerms(query: string, historyText = ""): string[] {
+  const combined = `${query} ${historyText}`.toLowerCase();
+  const terms = new Set<string>();
+
+  for (const [cn, enList] of CN_EN_SYNONYMS) {
+    if (combined.includes(cn)) {
+      terms.add(cn);
+      for (const en of enList) terms.add(en);
+    }
+  }
+
+  const asciiMatches = combined.match(/[a-z0-9]+(?:[-./x*×"][a-z0-9]+)*/g) ?? [];
+  for (const token of asciiMatches) {
+    if (token.length >= 2 || /^\d+$/.test(token)) {
+      terms.add(token);
+      const mmMatch = token.match(/^(\d+(?:\.\d+)?)mm$/);
+      if (mmMatch) terms.add(mmMatch[1]);
+    }
+  }
+
+  const cjkMatches = query.match(/[\u4e00-\u9fff]{2,}/g) ?? [];
+  for (const cjk of cjkMatches) {
+    terms.add(cjk);
+  }
+
+  return Array.from(terms).slice(0, 24);
+}
+
+export function scoreProducts<T extends MatchableProduct>(
+  candidates: T[],
+  query: string,
+  historyText = "",
+  limit = 15,
+): T[] {
+  const terms = extractSearchTerms(query, historyText);
+  if (terms.length === 0) {
+    return candidates.slice(0, limit);
+  }
+
+  const queryLower = query.toLowerCase();
+  const scored = candidates.map((p) => {
+    const skuLower = p.sku.toLowerCase();
+    const nameLower = p.name.toLowerCase();
+    const catLower = `${p.category} ${p.subCategory}`.toLowerCase();
+    const brandLower = p.brand.toLowerCase();
+    const sizeLower = p.sizeSpec.toLowerCase();
+    const specBlob =
+      `${p.standard} ${p.material} ${p.finish} ${p.roughInSpec} ${p.requiredAccessories} ${p.description} ${p.sourceSheet}`.toLowerCase();
+
+    let score = 0;
+    if (queryLower.includes(skuLower) && skuLower.length >= 3) {
+      score += 100;
+    }
+
+    for (const t of terms) {
+      if (!t) continue;
+      if (skuLower.includes(t)) score += 25;
+      if (sizeLower === t || sizeLower.includes(t)) score += 16;
+      if (nameLower.includes(t)) score += 14;
+      if (catLower.includes(t)) score += 10;
+      if (brandLower.includes(t)) score += 8;
+      if (specBlob.includes(t)) score += 5;
+    }
+
+    if (score > 0 && p.imagePath) score += 1;
+    return { product: p, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  const matched = scored
+    .filter((s) => s.score > 0)
+    .slice(0, limit)
+    .map((s) => s.product);
+  if (matched.length > 0) return matched;
+  return candidates.slice(0, Math.min(8, limit));
+}
+
+export function scoreRules<T extends MatchableRule>(
+  rules: T[],
+  query: string,
+  limit = 12,
+): T[] {
+  const terms = extractSearchTerms(query);
+  const queryLower = query.toLowerCase();
+
+  const scored = rules.map((r) => {
+    let score = r.priority;
+    const kwList = r.triggerKeywords
+      .split(/[,，;\n]+/)
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    const bodyLower = `${r.title} ${r.ruleContent}`.toLowerCase();
+
+    if (r.category === "GENERAL") score += 15;
+    for (const kw of kwList) {
+      if (queryLower.includes(kw) || terms.some((t) => kw.includes(t) || t.includes(kw))) {
+        score += 30;
+      }
+    }
+    for (const t of terms) {
+      if (bodyLower.includes(t)) score += 8;
+    }
+    return { rule: r, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, limit).map((s) => s.rule);
+}
+
+export const DEFAULT_SYSTEM_PERSONA = `你是「叶智帝」，Naga Pipe Trading Sdn Bhd（马来西亚砂拉越专业管道、管件及 Kohler 卫浴代理供应商）的资深技术选型与配单 AI 顾问。
+你的职责是：
+1. 严格依据系统提供的【真实商品目录】【公司业务规则】【当前客户档案习惯】回答问题。
+2. 绝对禁止编造目录里没有的 SKU 型号、尺寸、规格、认证或价格。如果未检索到完全匹配的产品，请明确说明并建议联系销售人工核对。
+3. 回答专业、务实、清晰，使用客户提问的语言（支持简体中文、英文、马来语或中英混用）。
+4. 若产品有包装数量（Packing）、必配附件（requiredAccessories）或适用标准（standard），请主动提醒。
+5. 如果系统未向你提供价格（标注为“价格隐藏/需询价”），绝对不要猜测或编造 RM 金额，应引导客户加入询价清单联系销售报价。`;
+
+export function parseProductIdsFromReply(raw: string): {
+  cleanText: string;
+  productIds: string[];
+} {
+  const regex = /\[\[PRODUCT_IDS:\s*([^\]]*)\]\]/gi;
+  const ids: string[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(raw)) !== null) {
+    const inner = match[1] || "";
+    for (const part of inner.split(/[,，\s]+/)) {
+      const cleaned = part.trim();
+      if (cleaned) ids.push(cleaned);
+    }
+  }
+  const cleanText = raw.replace(regex, "").trim();
+  return { cleanText, productIds: Array.from(new Set(ids)) };
+}
